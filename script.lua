@@ -1,10 +1,16 @@
--- [ThoScript] BUILD: 2026-11-28 #26
+-- [ThoScript] BUILD: 2026-11-28 #27
 -- - Fix "Xem FPS" không hiển thị (lỗi closure capture)
 -- - Cải thiện nhận diện NPC (thêm delay sau khi Humanoid được thêm)
 -- - Bỏ các dấu phân cách dạng ===== trong code
--- - Thêm tab "King Legacy": auto farm level 1-5450 (chọn võ/kiếm/trái, gom quái,
---   dùng kĩ năng Z/X/C/V/E, thanh kéo độ cao bay 1-400, tự né chiêu boss)
-local SCRIPT_BUILD = "2026-11-28-#26"
+-- - Tab "King Legacy" viết lại toàn bộ theo wiki chính thức king-legacy-official.fandom.com:
+--   + Fix lỗi bật farm đứng im: Quest NPC trong game có tên dạng "<Đảo> Quest" (vd "The Shallow
+--     Quest", chữ quest nằm GIỮA tên) - bản cũ chỉ nhận NPC tên BẮT ĐẦU bằng "quest" nên không
+--     tìm thấy NPC nào, script đứng yên không bay đi đâu
+--   + Farm không còn kẹt: TP thẳng tới đảo khớp level TRƯỚC, không nhận được quest vẫn đánh
+--     quái lấy XP, đảo trống tự thử đảo kế tiếp; dữ liệu đảo/quái Sea 1-3 theo wiki (cap 5450)
+--   + Nút farm đổi thành công tắc bật/tắt, chọn vũ khí đổi thành danh sách thả xuống,
+--     bỏ nút "Dịch chuyển tới Quest NPC"
+local SCRIPT_BUILD = "2026-11-28-#27"
 local AUTORUN_URL = "https://raw.githubusercontent.com/thodev-212/thohub/main/script.lua"
 
 repeat task.wait() until game:IsLoaded()
@@ -3724,138 +3730,984 @@ task.spawn(function()
 	end
 end)
 
-
 -- ========== KING LEGACY ==========
--- Dữ liệu đảo/quest: wiki King Legacy chính thức (king-legacy-official.fandom.com), Update 10-11.
--- Level cap hiện tại: 5450 - Sea 1: 0-2250, Sea 2: 2250-4000, Sea 3: 4000-5450.
--- Quest NPC trong game có tên dạng "Quest <Tên đảo>" (vd: "Quest Zombie Island").
--- Dòng ghi "(~)" = tên quái/mốc level ước lượng; nếu không khớp tên trong game, script
--- tự nhắm quái (Humanoid, không có ProximityPrompt) gần Quest NPC nhất nên vẫn farm được.
--- Cần mở khóa Sea 2 (War Island -> Traveler) và Sea 3 (The Squid -> Kraken Tentacle) trước khi farm đảo ở sea đó.
+-- Dữ liệu theo wiki chính thức king-legacy-official.fandom.com (32 đảo, cap 5450):
+-- Sea 1 (0-2250) 16 đảo | Sea 2 (2250-4000) 9 đảo | Sea 3 (4000-5450) 8 đảo.
+-- Quest NPC trong game tên dạng "<Đảo> Quest" / "<Đảo> Quest 1" (vd: "The Shallow Quest") -
+-- chữ "quest" nằm GIỮA tên, nên nhận diện phải tìm name CHỨA "quest" chứ không phải bắt đầu bằng.
+-- mobs = {} = chưa có tên quái xác nhận trên wiki -> script tự nhắm quái (Humanoid) gần đảo/Quest NPC nhất.
+-- Farm KHÔNG kẹt khi thiếu quest/NPC: TP thẳng tới đảo theo level, thử nhận quest,
+-- không nhận được vẫn đánh quái không quest (vẫn có XP), đảo trống thì tự thử đảo kế tiếp.
 KL_ISLANDS = {
-        {lv = {1, 10}, is = "Forgotten Prison", mobs = {"Prisoner"}}, -- (~)
-        {lv = {10, 50}, is = "Starter Island", mobs = {"Soldier", "Bandit"}}, -- quest Lv0: Kill 4 Soldier
-        {lv = {50, 100}, is = "Pirate Island", mobs = {"Clown Swordman", "Clown Pirate"}}, -- quest Lv50: Kill 6 Clown Swordman
-        {lv = {100, 180}, is = "Soldier Island", mobs = {"Marine Soldier", "Soldier"}}, -- (~) đảo Lv100-180
-        {lv = {180, 240}, is = "Shark Island", mobs = {"Fishman", "Sharkman"}}, -- (~)
-        {lv = {240, 320}, is = "Chef Ship", mobs = {"Chef"}}, -- (~)
-        {lv = {320, 450}, is = "Snow Island", mobs = {"Snow Bandit", "Snowman"}}, -- (~)
-        {lv = {450, 800}, is = "Desert Island", mobs = {"Desert Bandit", "Desert Pirate"}}, -- (~) đảo ~525-800
-        {lv = {800, 1000}, is = "Sky Island", mobs = {"Sky Soldier", "Sky Guard"}}, -- quest Lv800: Sky Soldier
-        {lv = {1000, 1200}, is = "Bubble Island", mobs = {"Bubble Guard", "Guard"}}, -- (~)
-        {lv = {1200, 1400}, is = "Lobby Island", mobs = {"Marine", "Lobby Guard"}}, -- (~) đảo Lv1200+
-        {lv = {1400, 1700}, is = "Zombie Island", mobs = {"Zombie"}}, -- quest Lv1500: Zombie
-        {lv = {1700, 2000}, is = "War Island", mobs = {"Marine", "War Guard"}}, -- (~) NPC Traveler mở Sea 2
-        {lv = {2000, 2100}, is = "Fishland", mobs = {"Fishman"}}, -- (~)
-        {lv = {2100, 2200}, is = "Rainy Stone", mobs = {}},
-        {lv = {2200, 2250}, is = "Stone Arena", mobs = {}},
-        {lv = {2250, 3025}, is = "Japan Island", mobs = {"Beast Swordsman", "Bandit Beast Pirate", "Beast Pirate"}}, -- Lv2300/2400
-        {lv = {3025, 3100}, is = "Skull Island", mobs = {"Skull Pirate", "Skeleton"}}, -- Defeat 4 Skull Pirate, mini boss Elite Skeleton
-        {lv = {3100, 3300}, is = "Dead Tundra", mobs = {"Ice Bandit"}}, -- (~)
-        {lv = {3300, 3500}, is = "Loaf Island", mobs = {"Chess Soldier"}}, -- (~)
-        {lv = {3500, 3650}, is = "Shred End.", mobs = {}},
-        {lv = {3650, 3800}, is = "P. Skull Island", mobs = {"Skeleton", "Skull"}}, -- (~)
-        {lv = {3800, 3900}, is = "Soldier HQ", mobs = {"Soldier", "HQ Soldier"}}, -- (~)
-        {lv = {3900, 4000}, is = "Fiore", mobs = {"Fiore Guard", "Guard"}}, -- (~)
-        {lv = {4000, 4150}, is = "The Unearthly", mobs = {"Unearthly Guard", "Guard"}}, -- (~)
-        {lv = {4150, 4350}, is = "The Shallow", mobs = {"Shallow Zombie", "Zombie"}}, -- (~)
-        {lv = {4350, 4550}, is = "Draken. Fort.", mobs = {"Draken Soldier", "Soldier"}}, -- (~)
-        {lv = {4550, 4750}, is = "Forgotten Coli.", mobs = {"Coliseum Fighter", "Fighter"}}, -- (~)
-        {lv = {4750, 4950}, is = "Land of Det.", mobs = {"Detention Guard", "Guard"}}, -- (~)
-        {lv = {4950, 5150}, is = "Crownfall Isle", mobs = {"Crownfall Guard", "Guard"}}, -- (~)
-        {lv = {5150, 5300}, is = "Primeval Isle", mobs = {"Primeval Beast", "Beast"}}, -- (~) đảo mới Update 11
-        {lv = {5300, 5450}, is = "Luma Grove", mobs = {"Luma Guardian", "Guard"}}, -- (~) đảo mới
+	-- SEA 1 (0-2250)
+	{lv = {0, 50}, is = "Starter Island", mobs = {"Soldier", "Clown Pirate"}}, -- quest: Kill 4 Soldier / Kill 5 Clown Pirate
+	{lv = {50, 100}, is = "Pirate Island", mobs = {"Clown Swordman"}}, -- quest Lv50: Kill 6 Clown Swordman
+	{lv = {100, 180}, is = "Soldier Island", mobs = {}},
+	{lv = {180, 250}, is = "Shark Island", mobs = {}},
+	{lv = {250, 400}, is = "Chef Ship", mobs = {}},
+	{lv = {400, 525}, is = "Snow Island", mobs = {}},
+	{lv = {525, 800}, is = "Desert Island", mobs = {"Sand Bandit", "Candle Man", "Bomb Man"}}, -- quest Lv525+/575+
+	{lv = {800, 1000}, is = "Sky Island", mobs = {}},
+	{lv = {1000, 1200}, is = "Bubble Island", mobs = {"High-class Soldier", "Elite Soldier"}}, -- quest: Kill 4 High-class Soldier
+	{lv = {1200, 1500}, is = "Lobby Island", mobs = {}},
+	{lv = {1500, 1750}, is = "Zombie Island", mobs = {"Zombie"}}, -- quest Lv1500: Zombie
+	{lv = {1750, 2000}, is = "War Island", mobs = {}}, -- NPC Traveler mở Sea 2 (cần Lv2250 + Map)
+	{lv = {2000, 2250}, is = "Fishland", mobs = {}},
+	{lv = {2100, 2250}, is = "Rainy Stone", mobs = {}},
+	{lv = {2100, 2250}, is = "Stone Arena", mobs = {}},
+	-- SEA 2 (2250-4000)
+	{lv = {2250, 2300}, is = "Lavahold Prison", mobs = {}},
+	{lv = {2300, 2550}, is = "Japan Island", mobs = {"Beast Pirate", "Beast Swordsman"}},
+	{lv = {2550, 2750}, is = "Skull Island", mobs = {"Skull Pirate", "Elite Skeleton"}}, -- mini boss Elite Skeleton
+	{lv = {2750, 3200}, is = "Dead Tundra", mobs = {}},
+	{lv = {3200, 3400}, is = "Loaf Island", mobs = {"Chess Soldier", "Sunken Vessel"}}, -- quest Lv3200: Kill 4 Chess Soldier
+	{lv = {3400, 3600}, is = "Shred End.", mobs = {}},
+	{lv = {3600, 3750}, is = "P. Skull Island", mobs = {}},
+	{lv = {3750, 3900}, is = "Soldier HQ", mobs = {}},
+	{lv = {3900, 4000}, is = "Fiore", mobs = {}},
+	-- SEA 3 (4000-5450)
+	{lv = {4000, 4300}, is = "The Unearthly", mobs = {"Deep Diver", "Fugitive", "Deep one Villager", "Fishman Guardian", "The deep one", "Fishman King's Guard"}}, -- quest Lv4000-4250
+	{lv = {4300, 4400}, is = "The Shallow", mobs = {"Jungle Gorilla", "Wilderness Gorilla", "Jungle Ape", "Cyborg Gorilla"}}, -- quest Lv4300-4375
+	{lv = {4400, 4550}, is = "Draken. Fort.", mobs = {}},
+	{lv = {4550, 4700}, is = "Forgotten Coli.", mobs = {}},
+	{lv = {4700, 4900}, is = "Land of Det.", mobs = {}},
+	{lv = {4900, 5000}, is = "Crownfall Isle", mobs = {"Veyzor", "Chaos Crab", "Craberno"}}, -- quest boss Dungeon Lv4900-4950
+	{lv = {5000, 5250}, is = "Primeval Isle", mobs = {}},
+	{lv = {5250, 5450}, is = "Luma Grove", mobs = {}},
 }
 
 KL_SWORD_HINTS = {"sword", "katana", "blade", "saber", "cutlass", "bisento", "pipe", "mace", "yama", "nodachi", "rapier", "scythe", "trident", "sai", "aito", "enma", "shusui", "wando", "hiotama", "kikoku", "claymore", "muramasa", "falchion"}
 KL_FRUIT_HINTS = {"gum", "flame", "magma", "ice", "sand", "light", "dark", "rumble", "string", "quake", "gravity", "dough", "dragon", "phoenix", "shadow", "gas", "venom", "barrier", "love", "door", "spin", "chop", "bomb", "smoke", "wheel", "buddha", "spike", "falcon", "magnet", "pike", "pteranodon", "tree", "demon"}
 KL_MODES = {{"Võ", "vo"}, {"Kiếm", "kiem"}, {"Trái", "trai"}}
 KL_SKILL_ORDER = {"Z", "X", "C", "V", "E"}
-KL_BOSS_WORDS = {"boss", "elite", "king", "admiral", "warlord", "captain", "kaido", "big mom", "akainu", "shanks"}
-KL_EXCLUDE = {"sailor", "spawn", "market", "dealer", "seller", "traveler", "gacha", "blacksmith", "mechanic", "researcher", "beauty", "squid", "set ", "title", "codex"}
+KL_BOSS_WORDS = {"boss", "elite", "king", "admiral", "warlord", "captain", "kaido", "big mom", "akainu", "shanks", "fugitive", "deep one", "vessel", "candle", "skeleton", "veyzor", "chaos", "craberno", "gorilla"}
+KL_EXCLUDE = {"sailor", "spawn", "market", "dealer", "seller", "traveler", "gacha", "blacksmith", "mechanic", "researcher", "beauty", "squid", "set ", "title", "codex", "quest", "npc", "dummy", "minion", "store", "story", "keeper", "statue", "flag", "coral", "pillar", "moss", "master", "teacher", "elder", "smith", "trader", "tiki", "event", "cargo", "chest"}
 
 KL_STATE = {
-        page = TabFrames["King Legacy"],
-        active = false, height = 20, skillsOn = false,
-        weapons = {["Võ"] = true, ["Kiếm"] = true, ["Trái"] = false},
-        skillKeys = {Z = true, X = true, C = true, V = false, E = false},
-        weaponIdx = 1, lastWeaponSwitch = 0, lastM1 = 0, lastSkillCast = 0,
-        lastGather = 0, lastProgAt = 0, prog = nil, lastDodge = 0, lastStrafe = 0,
-        dodgeUntil = 0, dipUntil = 0, dodgeVec = Vector3.new(1, 0, 0),
-        anchor = nil, face = nil, level = 0, kills = 0, status = "TẮT", islandText = "-",
-        moveConn = nil, loopThread = nil, cleanupAdded = false, npcCache = nil, fistNoted = false,
-        stuck = {}, skipUntil = {}, lastDeepScan = 0
+	page = TabFrames["King Legacy"],
+	active = false, height = 20, skillsOn = false, mode = "vo",
+	skillKeys = {Z = true, X = true, C = true, V = false, E = false},
+	weaponIdx = 1, lastWeaponSwitch = 0, lastM1 = 0, lastSkillCast = 0,
+	lastGather = 0, lastProgAt = 0, prog = nil, lastDodge = 0, lastStrafe = 0,
+	dodgeUntil = 0, dipUntil = 0, dodgeVec = Vector3.new(1, 0, 0),
+	anchor = nil, face = nil, level = 0, kills = 0, status = "TẮT", islandText = "-",
+	questText = "-", moveConn = nil, loopThread = nil, cleanupAdded = false, npcCache = nil,
+	islandModel = nil, fistNoted = false, stuck = {}, skipUntil = {}, lastDeepScan = 0
 }
 
 createSection(KL_STATE.page, "King Legacy", 1)
 
--- Giao diện: hàng nút chọn nhiều (vũ khí / kĩ năng)
+-- Hàng nút chọn nhiều (kĩ năng Z X C V E)
 function klOptionRow(parent, title, desc, labels, init, order, btnW)
-        local row = Instance.new("Frame")
-        row.LayoutOrder = order
-        row.Size = UDim2.new(1, 0, 0, 56)
-        row.BackgroundColor3 = Color3.fromRGB(8, 29, 58)
-        row.BackgroundTransparency = 0.2
-        row.BorderSizePixel = 0
-        row.Parent = parent
-        addCorner(row, 8)
-        addStroke(row, Color3.fromRGB(31, 84, 140), 0.68, 1)
-        local tl = addText(row, title, 12, Enum.Font.GothamSemibold, WHITE)
-        tl.Position = UDim2.fromOffset(12, 6)
-        tl.Size = UDim2.new(1, -210, 0, 18)
-        local dl = addText(row, desc, 9, Enum.Font.Gotham, MUTED)
-        dl.Position = UDim2.fromOffset(12, 25)
-        dl.Size = UDim2.new(1, -210, 0, 24)
-        dl.TextWrapped = true
-        dl.TextYAlignment = Enum.TextYAlignment.Top
-        local holder = Instance.new("Frame")
-        holder.AnchorPoint = Vector2.new(1, 0.5)
-        holder.Position = UDim2.new(1, -12, 0.5, 0)
-        holder.Size = UDim2.fromOffset(#labels * (btnW + 4) - 4, 30)
-        holder.BackgroundTransparency = 1
-        holder.Active = false
-        holder.Parent = row
-        local hl = Instance.new("UIListLayout")
-        hl.FillDirection = Enum.FillDirection.Horizontal
-        hl.Padding = UDim.new(0, 4)
-        hl.SortOrder = Enum.SortOrder.LayoutOrder
-        hl.Parent = holder
-        local states = init or {}
-        for i, lab in ipairs(labels) do
-                local b = Instance.new("TextButton")
-                b.LayoutOrder = i
-                b.Size = UDim2.fromOffset(btnW, 30)
-                b.BackgroundColor3 = states[lab] and BLUE_4 or Color3.fromRGB(29, 49, 77)
-                b.BorderSizePixel = 0
-                b.Text = lab
-                b.TextSize = 11
-                b.Font = Enum.Font.GothamBold
-                b.TextColor3 = states[lab] and WHITE or MUTED
-                b.AutoButtonColor = false
-                b.Parent = holder
-                addCorner(b, 6)
-                b.Activated:Connect(function()
-                        states[lab] = not states[lab]
-                        b.BackgroundColor3 = states[lab] and BLUE_4 or Color3.fromRGB(29, 49, 77)
-                        b.TextColor3 = states[lab] and WHITE or MUTED
-                end)
-        end
-        return states
+	local row = Instance.new("Frame")
+	row.LayoutOrder = order
+	row.Size = UDim2.new(1, 0, 0, 56)
+	row.BackgroundColor3 = Color3.fromRGB(8, 29, 58)
+	row.BackgroundTransparency = 0.2
+	row.BorderSizePixel = 0
+	row.Parent = parent
+	addCorner(row, 8)
+	addStroke(row, Color3.fromRGB(31, 84, 140), 0.68, 1)
+	local tl = addText(row, title, 12, Enum.Font.GothamSemibold, WHITE)
+	tl.Position = UDim2.fromOffset(12, 6)
+	tl.Size = UDim2.new(1, -210, 0, 18)
+	local dl = addText(row, desc, 9, Enum.Font.Gotham, MUTED)
+	dl.Position = UDim2.fromOffset(12, 25)
+	dl.Size = UDim2.new(1, -210, 0, 24)
+	dl.TextWrapped = true
+	dl.TextYAlignment = Enum.TextYAlignment.Top
+	local holder = Instance.new("Frame")
+	holder.AnchorPoint = Vector2.new(1, 0.5)
+	holder.Position = UDim2.new(1, -12, 0.5, 0)
+	holder.Size = UDim2.fromOffset(#labels * (btnW + 4) - 4, 30)
+	holder.BackgroundTransparency = 1
+	holder.Active = false
+	holder.Parent = row
+	local hl = Instance.new("UIListLayout")
+	hl.FillDirection = Enum.FillDirection.Horizontal
+	hl.Padding = UDim.new(0, 4)
+	hl.SortOrder = Enum.SortOrder.LayoutOrder
+	hl.Parent = holder
+	local states = init or {}
+	for i, lab in ipairs(labels) do
+	        local b = Instance.new("TextButton")
+	        b.LayoutOrder = i
+	        b.Size = UDim2.fromOffset(btnW, 30)
+	        b.BackgroundColor3 = states[lab] and BLUE_4 or Color3.fromRGB(29, 49, 77)
+	        b.BorderSizePixel = 0
+	        b.Text = lab
+	        b.TextSize = 11
+	        b.Font = Enum.Font.GothamBold
+	        b.TextColor3 = states[lab] and WHITE or MUTED
+	        b.AutoButtonColor = false
+	        b.Parent = holder
+	        addCorner(b, 6)
+	        b.Activated:Connect(function()
+	                states[lab] = not states[lab]
+	                b.BackgroundColor3 = states[lab] and BLUE_4 or Color3.fromRGB(29, 49, 77)
+	                b.TextColor3 = states[lab] and WHITE or MUTED
+	        end)
+	end
+	return states
 end
 
-KL_STATE.weapons = klOptionRow(KL_STATE.page, "Vũ khí farm", "Chọn loại vũ khí xoay vòng khi farm (chọn nhiều loại được).", {"Võ", "Kiếm", "Trái"}, KL_STATE.weapons, 4, 52)
+-- Dropdown chọn 1 (vũ khí farm): bấm mở danh sách xuống dưới
+function klCreateDropdown(parent, title, desc, options, defaultIdx, callback, order)
+	local row = Instance.new("Frame")
+	row.LayoutOrder = order
+	row.Size = UDim2.new(1, 0, 0, 56)
+	row.BackgroundColor3 = Color3.fromRGB(8, 29, 58)
+	row.BackgroundTransparency = 0.2
+	row.BorderSizePixel = 0
+	row.ClipsDescendants = true
+	row.Parent = parent
+	addCorner(row, 8)
+	addStroke(row, Color3.fromRGB(31, 84, 140), 0.68, 1)
+	local tl = addText(row, title, 12, Enum.Font.GothamSemibold, WHITE)
+	tl.Position = UDim2.fromOffset(12, 6)
+	tl.Size = UDim2.new(1, -130, 0, 18)
+	local dl = addText(row, desc, 9, Enum.Font.Gotham, MUTED)
+	dl.Position = UDim2.fromOffset(12, 25)
+	dl.Size = UDim2.new(1, -130, 0, 24)
+	dl.TextWrapped = true
+	dl.TextYAlignment = Enum.TextYAlignment.Top
+	local dropBtn = Instance.new("TextButton")
+	dropBtn.AnchorPoint = Vector2.new(1, 0)
+	dropBtn.Position = UDim2.new(1, -12, 0, 14)
+	dropBtn.Size = UDim2.fromOffset(96, 28)
+	dropBtn.BackgroundColor3 = BLUE_3
+	dropBtn.BorderSizePixel = 0
+	dropBtn.Text = options[defaultIdx][1] .. "  ▼"
+	dropBtn.TextSize = 11
+	dropBtn.Font = Enum.Font.GothamBold
+	dropBtn.TextColor3 = WHITE
+	dropBtn.AutoButtonColor = false
+	dropBtn.Parent = row
+	addCorner(dropBtn, 6)
+	local cur = defaultIdx
+	local open = false
+	local list = Instance.new("Frame")
+	list.Position = UDim2.new(0, 12, 0, 50)
+	list.Size = UDim2.new(1, -24, 0, 0)
+	list.BackgroundTransparency = 1
+	list.Parent = row
+	local ll = Instance.new("UIListLayout")
+	ll.Padding = UDim.new(0, 4)
+	ll.SortOrder = Enum.SortOrder.LayoutOrder
+	ll.Parent = list
+	local listH = #options * 30 + 6
+	local optBtns = {}
+	local function render()
+	        if open then
+	                tween(row, 0.18, {Size = UDim2.new(1, 0, 0, 50 + listH + 10)})
+	                tween(list, 0.18, {Size = UDim2.new(1, -24, 0, listH)})
+	        else
+	                tween(row, 0.18, {Size = UDim2.new(1, 0, 0, 56)})
+	                tween(list, 0.18, {Size = UDim2.new(1, -24, 0, 0)})
+	        end
+	end
+	for i, opt in ipairs(options) do
+	        local b = Instance.new("TextButton")
+	        b.LayoutOrder = i
+	        b.Size = UDim2.new(1, 0, 0, 26)
+	        b.BackgroundColor3 = i == cur and BLUE_4 or Color3.fromRGB(20, 40, 70)
+	        b.BorderSizePixel = 0
+	        b.Text = (i == cur and "●  " or "○  ") .. opt[1]
+	        b.TextSize = 11
+	        b.Font = Enum.Font.GothamSemibold
+	        b.TextColor3 = i == cur and WHITE or MUTED
+	        b.AutoButtonColor = false
+	        b.Parent = list
+	        addCorner(b, 6)
+	        optBtns[i] = b
+	        b.Activated:Connect(function()
+	                cur = i
+	                for j, ob in ipairs(optBtns) do
+	                        ob.Text = (j == i and "●  " or "○  ") .. options[j][1]
+	                        ob.BackgroundColor3 = j == i and BLUE_4 or Color3.fromRGB(20, 40, 70)
+	                        ob.TextColor3 = j == i and WHITE or MUTED
+	                end
+	                dropBtn.Text = options[i][1] .. "  ▼"
+	                open = false
+	                render()
+	                if callback then pcall(callback, options[i][2], i) end
+	        end)
+	end
+	dropBtn.Activated:Connect(function()
+	        open = not open
+	        render()
+	end)
+	return row
+end
 
-createToggle(KL_STATE.page, "Dùng kĩ năng khi farm", "Vừa đánh thường (click) vừa cast các kĩ năng đã chọn vào quái.", false, function(value)
-        KL_STATE.skillsOn = value
-end, 5)
+-- ========== HÀM XỬ LÝ KING LEGACY ==========
+function klGetLevel()
+	local function num(v)
+	        if v:IsA("IntValue") or v:IsA("NumberValue") then
+	                local n = tonumber(v.Value)
+	                if n and n >= 0 and n <= 5450 then return n end
+	        end
+	        return nil
+	end
+	local ls = LocalPlayer:FindFirstChild("leaderstats")
+	if ls then
+	        for _, v in ipairs(ls:GetChildren()) do
+	                local nm = v.Name:lower()
+	                if (nm:find("level") or nm:find("lvl")) and num(v) then return num(v) end
+	        end
+	end
+	for _, fn in ipairs({"Data", "Stats", "PlayerData"}) do
+	        local f = LocalPlayer:FindFirstChild(fn)
+	        if f then
+	                for _, v in ipairs(f:GetChildren()) do
+	                        local nm = v.Name:lower()
+	                        if (nm:find("level") or nm:find("lvl")) and num(v) then return num(v) end
+	                end
+	        end
+	end
+	local found = KL_STATE.level
+	pcall(function()
+	        local i = 0
+	        for _, d in ipairs(PlayerGui:GetDescendants()) do
+	                i = i + 1
+	                if i > 600 then break end
+	                if d:IsA("TextLabel") and d.Visible then
+	                        local t = (d.Text or ""):gsub(",", "")
+	                        local m = t:match("(%d+)%s*/%s*5450") or t:match("[Ll][Vv]%.?%s*(%d+)")
+	                        if m then
+	                                local n = tonumber(m)
+	                                if n and n >= 0 and n <= 5450 then
+	                                        found = n
+	                                        return
+	                                end
+	                        end
+	                end
+	        end
+	end)
+	return found
+end
 
-KL_STATE.skillKeys = klOptionRow(KL_STATE.page, "Kĩ năng (Z X C V E)", "Chọn phím kĩ năng sẽ tự cast khi bật 'Dùng kĩ năng khi farm'.", KL_SKILL_ORDER, KL_STATE.skillKeys, 6, 34)
+function klNorm(s)
+	local out = ""
+	for ch in s:lower():gmatch("%a") do out = out .. ch end
+	return out
+end
 
-createSlider(KL_STATE.page, "Khoảng cách bay từ mặt đất", "Độ cao đứng khi farm (1 - 400). Cao = an toàn, thấp = đánh thường trúng tốt hơn. Script tự hạ thấp lúc cận chiến.", 1, 400, KL_STATE.height, function(value)
-        KL_STATE.height = value
+function klIslandOrder(lv)
+	local arr = {}
+	for i, isl in ipairs(KL_ISLANDS) do
+	        local d
+	        if lv >= isl.lv[1] and lv <= isl.lv[2] then
+	                d = i - 1000
+	        else
+	                d = math.abs(lv - (isl.lv[1] + isl.lv[2]) * 0.5)
+	        end
+	        table.insert(arr, {isl = isl, d = d})
+	end
+	table.sort(arr, function(a, b) return a.d < b.d end)
+	local out = {}
+	for _, e in ipairs(arr) do table.insert(out, e.isl) end
+	return out
+end
+
+-- Quest NPC: model có tên CHỨA "quest" (vd "The Shallow Quest", "The Unearthly Quest 1")
+function klQuestNPCs()
+	if KL_STATE.npcCache and tick() - KL_STATE.npcCache.at < 15 then return KL_STATE.npcCache.list end
+	local out = {}
+	local function consider(m)
+	        if m:IsA("Model") and m.Name then
+	                local n = m.Name:lower()
+	                if n:find("quest", 1, true) then
+	                        local r = m:FindFirstChild("HumanoidRootPart") or m:FindFirstChildWhichIsA("BasePart")
+	                        if r then table.insert(out, {model = m, name = m.Name, pos = r.Position}) end
+	                end
+	        end
+	end
+	pcall(function()
+	        local f = workspace:FindFirstChild("NPCs") or workspace:FindFirstChild("NPCS")
+	        if f then
+	                for _, m in ipairs(f:GetChildren()) do consider(m) end
+	        end
+	end)
+	if #out == 0 then
+	        pcall(function()
+	                for _, m in ipairs(workspace:GetChildren()) do consider(m) end
+	        end)
+	end
+	if #out == 0 then
+	        pcall(function()
+	                for _, m in ipairs(workspace:GetDescendants()) do consider(m) end
+	        end)
+	end
+	KL_STATE.npcCache = {at = tick(), list = out}
+	return out
+end
+
+function klFindQuestNPC(islandName)
+	local list = klQuestNPCs()
+	if #list == 0 then return nil end
+	local lname = islandName:lower()
+	local toks = {}
+	for w in lname:gmatch("%a+") do
+	        if #w >= 3 and w ~= "the" and w ~= "of" and w ~= "and" then table.insert(toks, w) end
+	end
+	local best, bestScore = nil, 0
+	local myPos = root and root.Position or Vector3.new()
+	for _, npc in ipairs(list) do
+	        local n = npc.name:lower()
+	        local score = 0
+	        if n:find(lname, 1, true) then score = 80 end
+	        for _, w in ipairs(toks) do
+	                if n:find(w, 1, true) then score = math.max(score, 40) end
+	        end
+	        if score > 0 then score = score - (npc.pos - myPos).Magnitude * 0.0005 end
+	        if score > bestScore then best, bestScore = npc, score end
+	end
+	if bestScore >= 35 then return best end
+	return nil
+end
+
+function klNearestQuestNPC(pos, radius)
+	local best, bd = nil, radius or 1200
+	for _, npc in ipairs(klQuestNPCs()) do
+	        local d = (npc.pos - pos).Magnitude
+	        if d < bd then best, bd = npc, d end
+	end
+	return best
+end
+
+-- Định vị đảo: model đảo trong workspace -> Quest NPC của đảo -> quái đúng tên đảo
+function klIslandPos(isl)
+	local target = klNorm(isl.is)
+	local best, bestModel, bestScore = nil, nil, 0
+	local function considerModel(m)
+	        if m:IsA("Model") and m.Name and #m.Name >= 4 then
+	                local n = klNorm(m.Name)
+	                local score
+	                if n == target then score = 100
+	                elseif #n >= 4 and (n:find(target, 1, true) or target:find(n, 1, true)) then score = 60 end
+	                if score then
+	                        local pivot
+	                        pcall(function() pivot = m:GetPivot().Position end)
+	                        if pivot then
+	                                if not best or score > bestScore then
+	                                        best, bestModel, bestScore = pivot, m, score
+	                                end
+	                        end
+	                end
+	        end
+	end
+	pcall(function()
+	        for _, m in ipairs(workspace:GetChildren()) do considerModel(m) end
+	end)
+	if not best then
+	        for _, fname in ipairs({"Islands", "Island", "Map", "World", "Maps"}) do
+	                local f = workspace:FindFirstChild(fname)
+	                if f then
+	                        pcall(function()
+	                                for _, m in ipairs(f:GetChildren()) do considerModel(m) end
+	                        end)
+	                        if best then break end
+	                end
+	        end
+	end
+	if best then return best, bestModel end
+	local npc = klFindQuestNPC(isl.is)
+	if npc then return npc.pos, npc.model end
+	if isl.mobs and #isl.mobs > 0 then
+	        local found, fmodel
+	        pcall(function()
+	                for _, m in ipairs(workspace:GetDescendants()) do
+	                        if m:IsA("Model") and m:FindFirstChildOfClass("Humanoid") and m.Name then
+	                                local n = m.Name:lower()
+	                                for _, mn in ipairs(isl.mobs) do
+	                                        if n:find(mn:lower(), 1, true) then
+	                                                local r = m:FindFirstChild("HumanoidRootPart") or m:FindFirstChildWhichIsA("BasePart")
+	                                                if r then found, fmodel = r.Position, m break end
+	                                        end
+	                                end
+	                                if found then break end
+	                        end
+	                end
+	        end)
+	        if found then return found, fmodel end
+	end
+	return nil, nil
+end
+
+function klExcluded(name)
+	local n = name:lower()
+	for _, w in ipairs(KL_EXCLUDE) do
+	        if n:find(w, 1, true) then return true end
+	end
+	return false
+end
+
+function klIsBoss(name)
+	local n = name:lower()
+	for _, w in ipairs(KL_BOSS_WORDS) do
+	        if n:find(w, 1, true) then return true end
+	end
+	return false
+end
+
+-- Tìm quái: đúng tên quest/đảo -> quái gần nhất (bỏ lọc tên) -> quét sâu toàn map
+function klCollectMobs(mobNames, aroundPos, radius, extraContainer)
+	local list = {}
+	local function consider(model, ignoreFilters)
+	        if not model:IsA("Model") or not model.Name then return end
+	        if Players:GetPlayerFromCharacter(model) then return end
+	        if not ignoreFilters then
+	                if klExcluded(model.Name) then return end
+	                local st = KL_STATE.stuck[model.Name]
+	                if st and tick() < st then return end
+	                if model:FindFirstChildWhichIsA("ProximityPrompt", true) then return end
+	        end
+	        local hum = model:FindFirstChildOfClass("Humanoid")
+	        local r = model:FindFirstChild("HumanoidRootPart") or model:FindFirstChildWhichIsA("BasePart")
+	        if hum and r and hum.Health > 0 then
+	                local d = (r.Position - aroundPos).Magnitude
+	                if d <= radius then table.insert(list, {model = model, hum = hum, root = r, name = model.Name, dist = d}) end
+	        end
+	end
+	local function scan(container, ignoreFilters)
+	        if not container then return end
+	        pcall(function()
+	                for _, m in ipairs(container:GetChildren()) do consider(m, ignoreFilters) end
+	        end)
+	end
+	scan(workspace)
+	for _, fname in ipairs({"Enemies", "Mobs", "Monsters", "NPCs"}) do
+	        local f = workspace:FindFirstChild(fname)
+	        if f then scan(f) end
+	end
+	scan(extraContainer)
+	if #list == 0 and (not KL_STATE.lastDeepScan or tick() - KL_STATE.lastDeepScan > 3) then
+	        KL_STATE.lastDeepScan = tick()
+	        pcall(function()
+	                for _, m in ipairs(workspace:GetDescendants()) do
+	                        if m:IsA("Model") then consider(m, false) end
+	                end
+	        end)
+	end
+	if #list == 0 then scan(workspace, true) end
+	if mobNames and #mobNames > 0 and #list > 0 then
+	        local matched = {}
+	        for _, m in ipairs(list) do
+	                local n = m.name:lower()
+	                for _, mn in ipairs(mobNames) do
+	                        local k = mn:lower()
+	                        if k ~= "" and (n:find(k, 1, true) or k:find(n, 1, true)) then
+	                                table.insert(matched, m)
+	                                break
+	                        end
+	                end
+	        end
+	        if #matched > 0 then list = matched end
+	end
+	table.sort(list, function(a, b) return a.dist < b.dist end)
+	return list
+end
+
+function klReadProgress()
+	if tick() - KL_STATE.lastProgAt < 1 then return end
+	KL_STATE.lastProgAt = tick()
+	KL_STATE.prog = nil
+	pcall(function()
+	        for _, d in ipairs(PlayerGui:GetDescendants()) do
+	                if d:IsA("TextLabel") and d.Visible then
+	                        local t = d.Text or ""
+	                        if #t <= 60 then
+	                                local a, b = t:match("(%d+)%s*/%s*(%d+)")
+	                                if a and b then
+	                                        local cur, need = tonumber(a), tonumber(b)
+	                                        if cur and need and need > 0 and need <= 50 and cur <= need then
+	                                                KL_STATE.prog = {cur = cur, need = need, text = t}
+	                                                break
+	                                        end
+	                                end
+	                        end
+	                end
+	        end
+	end)
+end
+
+function klQuestTargetName()
+	klReadProgress()
+	if not KL_STATE.prog then return nil end
+	local t = KL_STATE.prog.text
+	t = t:gsub("%d+%s*/%s*%d+", " ")
+	t = t:gsub("%p", " ")
+	t = t:gsub("[Dd]efeat", " ")
+	t = t:gsub("[Kk]ill", " ")
+	t = t:gsub("Tiêu diệt", " ")
+	t = t:gsub("^%s+", ""):gsub("%s+$", "")
+	if #t >= 3 and #t <= 40 then return t end
+	return nil
+end
+
+function klTP(pos)
+	refreshCharacter()
+	if root then
+	        root.CFrame = CFrame.new(pos)
+	        pcall(function()
+	                root.AssemblyLinearVelocity = Vector3.zero
+	                root.AssemblyAngularVelocity = Vector3.zero
+	        end)
+	end
+end
+
+function klToolMatch(name, hints)
+	local n = name:lower()
+	for _, h in ipairs(hints) do
+	        if n:find(h, 1, true) then return true end
+	end
+	return false
+end
+
+function klFindTool(hints)
+	refreshCharacter()
+	if character then
+	        for _, t in ipairs(character:GetChildren()) do
+	                if t:IsA("Tool") and klToolMatch(t.Name, hints) then return t end
+	        end
+	end
+	local bp = LocalPlayer:FindFirstChildOfClass("Backpack")
+	if bp then
+	        for _, t in ipairs(bp:GetChildren()) do
+	                if t:IsA("Tool") and klToolMatch(t.Name, hints) then return t end
+	        end
+	end
+	return nil
+end
+
+function klEquipWeapon(mode)
+	refreshCharacter()
+	if not humanoid then return end
+	if mode == "vo" then
+	        pcall(function() humanoid:UnequipTools() end)
+	        return
+	end
+	local hints = mode == "kiem" and KL_SWORD_HINTS or KL_FRUIT_HINTS
+	local tool = klFindTool(hints)
+	if not tool and mode == "kiem" then
+	        local bp = LocalPlayer:FindFirstChildOfClass("Backpack")
+	        if bp then
+	                for _, t in ipairs(bp:GetChildren()) do
+	                        if t:IsA("Tool") and not klToolMatch(t.Name, KL_FRUIT_HINTS) then
+	                                tool = t
+	                                break
+	                        end
+	                end
+	        end
+	end
+	if tool then
+	        pcall(function() tool.Parent = character end)
+	elseif mode == "trai" and not KL_STATE.fistNoted then
+	        KL_STATE.fistNoted = true
+	        showNotice("King Legacy: không thấy trái ác quỷ trong balo, tạm đánh tay không.", false)
+	end
+end
+
+function klCurrentMode()
+	if KL_STATE.mode ~= "vo" and KL_STATE.mode ~= "kiem" and KL_STATE.mode ~= "trai" then
+	        KL_STATE.mode = "vo"
+	end
+	return KL_STATE.mode
+end
+
+function klCastSelectedSkills()
+	for _, key in ipairs(KL_SKILL_ORDER) do
+	        if not KL_STATE.active then return end
+	        if KL_STATE.skillKeys[key] then
+	                pcall(function()
+	                        local vim = game:GetService("VirtualInputManager")
+	                        vim:SendKeyEvent(true, Enum.KeyCode[key], false, game)
+	                        task.wait(0.05)
+	                        vim:SendKeyEvent(false, Enum.KeyCode[key], false, game)
+	                end)
+	                task.wait(0.5)
+	        end
+	end
+end
+
+function klClickPoint()
+	local cam = workspace.CurrentCamera
+	local vp = cam and cam.ViewportSize or Vector2.new(800, 600)
+	local p = Vector2.new(vp.X * 0.5, vp.Y * 0.5)
+	pcall(function()
+	        if Main.Visible then
+	                local mp, ms = Main.AbsolutePosition, Main.AbsoluteSize
+	                if p.X > mp.X and p.X < mp.X + ms.X and p.Y > mp.Y and p.Y < mp.Y + ms.Y then
+	                        p = Vector2.new(mp.X + ms.X + 40, vp.Y * 0.5)
+	                        if p.X > vp.X - 10 then p = Vector2.new(mp.X - 40, vp.Y * 0.5) end
+	                end
+	        end
+	end)
+	return p
+end
+
+function klAttackOnce()
+	refreshCharacter()
+	local mode = klCurrentMode()
+	if mode ~= "trai" or not KL_STATE.skillsOn then KL_STATE.dipUntil = tick() + 0.55 end
+	local tool = character and character:FindFirstChildOfClass("Tool")
+	if tool then pcall(function() tool:Activate() end) end
+	local done = false
+	pcall(function()
+	        local vim = game:GetService("VirtualInputManager")
+	        local p = klClickPoint()
+	        vim:SendMouseButtonEvent(p.X, p.Y, 0, true, game, 0)
+	        vim:SendMouseButtonEvent(p.X, p.Y, 0, false, game, 0)
+	        done = true
+	end)
+	if not done and mouse1click then pcall(mouse1click) end
+end
+
+function klGather(mobNames, centerPos)
+	local mobs = klCollectMobs(mobNames, centerPos, 130, nil)
+	local n = math.min(6, #mobs)
+	for i = 1, n do
+	        local m = mobs[i]
+	        pcall(function()
+	                local a = (i / math.max(1, n)) * math.pi * 2
+	                local p = centerPos + Vector3.new(math.cos(a) * 5, 0.5, math.sin(a) * 5)
+	                m.root.CFrame = CFrame.new(p, centerPos)
+	                m.root.AssemblyLinearVelocity = Vector3.zero
+	        end)
+	end
+end
+
+function klHasQuestAncestor(inst)
+	local cur = inst
+	for _ = 1, 4 do
+	        cur = cur.Parent
+	        if not cur then return false end
+	        local n = cur.Name:lower()
+	        if n:find("quest", 1, true) or n:find("dialog", 1, true) or n:find("npc", 1, true) then return true end
+	end
+	return false
+end
+
+-- Nhận quest: fire ProximityPrompt/ClickDetector -> nhấn E gần NPC -> bấm nút Accept trong dialog
+function klAcceptQuest(npc)
+	if not npc then return false end
+	local interacted = false
+	pcall(function()
+	        for _, d in ipairs(npc.model:GetDescendants()) do
+	                if d:IsA("ProximityPrompt") and fireproximityprompt then
+	                        fireproximityprompt(d)
+	                        interacted = true
+	                        break
+	                end
+	        end
+	end)
+	if not interacted then
+	        pcall(function()
+	                for _, d in ipairs(npc.model:GetDescendants()) do
+	                        if d:IsA("ClickDetector") and fireclickdetector then
+	                                fireclickdetector(d)
+	                                interacted = true
+	                                break
+	                        end
+	                end
+	        end)
+	end
+	if not interacted then
+	        klTP(npc.pos + Vector3.new(0, 3, 0))
+	        task.wait(0.15)
+	        pcall(function()
+	                local vim = game:GetService("VirtualInputManager")
+	                vim:SendKeyEvent(true, Enum.KeyCode.E, false, game)
+	                task.wait(0.08)
+	                vim:SendKeyEvent(false, Enum.KeyCode.E, false, game)
+	        end)
+	end
+	task.wait(0.4)
+	pcall(function()
+	        local vim = game:GetService("VirtualInputManager")
+	        local candidates = {}
+	        for _, d in ipairs(PlayerGui:GetDescendants()) do
+	                if d:IsA("TextButton") and d.Visible then
+	                        local t = (d.Text or ""):lower()
+	                        if t:find("accept", 1, true) or t:find("nhận quest", 1, true) or t:find("nhan quest", 1, true) then
+	                                table.insert(candidates, d)
+	                        end
+	                end
+	        end
+	        local clicked = false
+	        for _, d in ipairs(candidates) do
+	                if klHasQuestAncestor(d) then
+	                        local p = d.AbsolutePosition + d.AbsoluteSize / 2
+	                        vim:SendMouseButtonEvent(p.X, p.Y, 0, true, game, 0)
+	                        vim:SendMouseButtonEvent(p.X, p.Y, 0, false, game, 0)
+	                        clicked = true
+	                        break
+	                end
+	        end
+	        if not clicked and #candidates > 0 then
+	                local d = candidates[1]
+	                local p = d.AbsolutePosition + d.AbsoluteSize / 2
+	                vim:SendMouseButtonEvent(p.X, p.Y, 0, true, game, 0)
+	                vim:SendMouseButtonEvent(p.X, p.Y, 0, false, game, 0)
+	        end
+	end)
+	task.wait(0.4)
+	klReadProgress()
+	return KL_STATE.prog ~= nil
+end
+
+function klMover()
+	if not KL_STATE.active then return end
+	refreshCharacter()
+	if not root or not root.Parent then return end
+	if humanoid and humanoid.Health <= 0 then return end
+	local base = KL_STATE.anchor
+	if not base then return end
+	local now = tick()
+	local h = KL_STATE.height
+	if now < KL_STATE.dipUntil then h = math.min(h, 9) end
+	local pos = base + Vector3.new(0, h, 0)
+	if now < KL_STATE.dodgeUntil then
+	        pos = pos + KL_STATE.dodgeVec * 26 + Vector3.new(0, 10, 0)
+	end
+	local look = pos + Vector3.new(0, 0, -1)
+	local f = KL_STATE.face
+	if f and f.Parent then
+	        look = f.Position + Vector3.new(0, math.min(h * 0.6, 8), 0)
+	end
+	if (look - pos).Magnitude < 0.05 then look = pos + Vector3.new(0, 0, -1) end
+	root.CFrame = CFrame.new(pos, look)
+	pcall(function()
+	        root.AssemblyLinearVelocity = Vector3.zero
+	        root.AssemblyAngularVelocity = Vector3.zero
+	end)
+end
+
+function klFightTarget(target, mobNames)
+	local startTick = tick()
+	while KL_STATE.active do
+	        refreshCharacter()
+	        if not root or not humanoid or humanoid.Health <= 0 then return "dead", false end
+	        if not target.model.Parent or not target.root.Parent or target.hum.Health <= 0 then return "killed", true end
+	        KL_STATE.anchor = target.root.Position
+	        KL_STATE.face = target.root
+	        local now = tick()
+	        if klIsBoss(target.name) then
+	                pcall(function()
+	                        if #target.hum:GetPlayingAnimationTracks() > 0 and now - KL_STATE.lastDodge > 1.4 then
+	                                KL_STATE.lastDodge = now
+	                                local a = math.random() * math.pi * 2
+	                                KL_STATE.dodgeVec = Vector3.new(math.cos(a), 0, math.sin(a))
+	                                KL_STATE.dodgeUntil = now + 0.75
+	                        end
+	                end)
+	                if now - KL_STATE.lastStrafe > 5 then
+	                        KL_STATE.lastStrafe = now
+	                        local a = math.random() * math.pi * 2
+	                        KL_STATE.dodgeVec = Vector3.new(math.cos(a), 0, math.sin(a))
+	                        KL_STATE.dodgeUntil = now + 0.4
+	                end
+	        end
+	        if now - KL_STATE.lastWeaponSwitch > 6 then
+	                KL_STATE.lastWeaponSwitch = now
+	                if KL_STATE.mode ~= "vo" then
+	                        local t = character and character:FindFirstChildOfClass("Tool")
+	                        if not t then klEquipWeapon(KL_STATE.mode) end
+	                end
+	        end
+	        if KL_STATE.skillsOn and now - KL_STATE.lastSkillCast > 3.5 then
+	                KL_STATE.lastSkillCast = now
+	                klCastSelectedSkills()
+	        end
+	        if now - KL_STATE.lastM1 > 0.22 then
+	                KL_STATE.lastM1 = now
+	                klAttackOnce()
+	        end
+	        if now - KL_STATE.lastGather > 0.6 then
+	                KL_STATE.lastGather = now
+	                klGather(mobNames, target.root.Position)
+	        end
+	        klReadProgress()
+	        if KL_STATE.prog and KL_STATE.prog.cur >= KL_STATE.prog.need then return "reaccept", false end
+	        if now - startTick > 45 and target.hum.Health >= target.hum.MaxHealth * 0.985 then
+	                return "stuck", false
+	        end
+	        task.wait(0.05)
+	end
+	return "stop", false
+end
+
+function klFarmLoop()
+	while KL_STATE.active do
+	        refreshCharacter()
+	        if not root or not humanoid or humanoid.Health <= 0 then
+	                KL_STATE.status = "Chờ hồi sinh..."
+	                while KL_STATE.active and (not root or not humanoid or humanoid.Health <= 0) do
+	                        task.wait(0.5)
+	                        refreshCharacter()
+	                end
+	                if not KL_STATE.active then break end
+	                task.wait(0.4)
+	        end
+	        KL_STATE.level = klGetLevel()
+	        local picked, pickedPos, pickedModel = nil, nil, nil
+	        for _, isl in ipairs(klIslandOrder(KL_STATE.level)) do
+	                if tick() > (KL_STATE.skipUntil[isl.is] or 0) then
+	                        local pos, model = klIslandPos(isl)
+	                        if pos then
+	                                picked, pickedPos, pickedModel = isl, pos, model
+	                                break
+	                        end
+	                end
+	        end
+	        if not picked then
+	                KL_STATE.status = "Không định vị được đảo nào, thử lại..."
+	                KL_STATE.islandText = "-"
+	                task.wait(2.5)
+	        else
+	                local island = picked
+	                KL_STATE.islandText = island.is
+	                KL_STATE.islandModel = pickedModel
+	                KL_STATE.status = "TP tới đảo: " .. island.is
+	                klTP(pickedPos + Vector3.new(0, math.max(KL_STATE.height, 14), 0))
+	                task.wait(0.3)
+	                local npc = klFindQuestNPC(island.is) or klNearestQuestNPC(pickedPos, 1500)
+	                KL_STATE.prog = nil
+	                local questOk = false
+	                if npc then
+	                        KL_STATE.status = "Nhận quest: " .. npc.name
+	                        klTP(npc.pos + Vector3.new(0, math.max(KL_STATE.height, 10), 0))
+	                        task.wait(0.2)
+	                        questOk = klAcceptQuest(npc) == true
+	                else
+	                        KL_STATE.status = "Không thấy Quest NPC, đánh quái không quest: " .. island.is
+	                end
+	                KL_STATE.questText = questOk and "có" or "không"
+	                local mobNames = {}
+	                for _, n in ipairs(island.mobs or {}) do table.insert(mobNames, n) end
+	                local gName = klQuestTargetName()
+	                if gName then table.insert(mobNames, gName) end
+	                local acceptAt, reaccepts, skip = tick(), 0, false
+	                while KL_STATE.active do
+	                        refreshCharacter()
+	                        if not root or not humanoid or humanoid.Health <= 0 then break end
+	                        local lvNow = klGetLevel()
+	                        if lvNow > 0 and lvNow ~= KL_STATE.level then
+	                                KL_STATE.level = lvNow
+	                                break
+	                        end
+	                        klReadProgress()
+	                        if KL_STATE.prog and KL_STATE.prog.cur >= KL_STATE.prog.need then break end
+	                        if tick() - acceptAt > 180 then break end
+	                        if not questOk and reaccepts < 3 and tick() - acceptAt > 40 then
+	                                reaccepts = reaccepts + 1
+	                                npc = klFindQuestNPC(island.is) or klNearestQuestNPC(pickedPos, 1500)
+	                                if npc then
+	                                        KL_STATE.status = "Nhận lại quest: " .. npc.name
+	                                        klTP(npc.pos + Vector3.new(0, math.max(KL_STATE.height, 10), 0))
+	                                        task.wait(0.15)
+	                                        questOk = klAcceptQuest(npc) == true
+	                                        KL_STATE.questText = questOk and "có" or "không"
+	                                end
+	                                acceptAt = tick()
+	                        end
+	                        local mobs = klCollectMobs(mobNames, root.Position, 500, KL_STATE.islandModel)
+	                        if #mobs == 0 then mobs = klCollectMobs(mobNames, pickedPos, 450, KL_STATE.islandModel) end
+	                        local target = mobs[1]
+	                        if not target then
+	                                KL_STATE.status = "Chờ quái respawn (" .. island.is .. ")"
+	                                if tick() - acceptAt > 55 then skip = true end
+	                                task.wait(1.2)
+	                        else
+	                                KL_STATE.status = "Đánh: " .. target.name
+	                                local r, gotKill = klFightTarget(target, mobNames)
+	                                if gotKill then KL_STATE.kills = KL_STATE.kills + 1 end
+	                                if r == "stuck" then KL_STATE.stuck[target.name] = tick() + 10 end
+	                                if r == "reaccept" or r == "dead" or r == "stop" then break end
+	                        end
+	                        task.wait(0.05)
+	                end
+	                if skip then
+	                        KL_STATE.skipUntil[island.is] = tick() + 90
+	                        showNotice("King Legacy: đảo " .. island.is .. " không có quái, thử đảo khác.", false)
+	                end
+	        end
+	        task.wait(0.15)
+	end
+end
+
+function klStopFarm()
+	KL_STATE.active = false
+	if KL_STATE.moveConn then KL_STATE.moveConn:Disconnect() KL_STATE.moveConn = nil end
+	if KL_STATE.loopThread then pcall(function() task.cancel(KL_STATE.loopThread) end) KL_STATE.loopThread = nil end
+	refreshCharacter()
+	if humanoid then
+	        pcall(function()
+	                humanoid:SetStateEnabled(Enum.HumanoidStateType.FallingDown, true)
+	                humanoid:SetStateEnabled(Enum.HumanoidStateType.Ragdoll, true)
+	                humanoid:SetStateEnabled(Enum.HumanoidStateType.PlatformStanding, true)
+	                humanoid:ChangeState(Enum.HumanoidStateType.GettingUp)
+	        end)
+	end
+	KL_STATE.anchor = nil
+	KL_STATE.face = nil
+	KL_STATE.status = "TẮT"
+	KL_STATE.islandText = "-"
+	KL_STATE.questText = "-"
+	showNotice("King Legacy: đã tắt auto farm.", false)
+end
+
+function klStartFarm()
+	if KL_STATE.active then return true end
+	refreshCharacter()
+	if not root or not humanoid then
+	        showNotice("Chưa có nhân vật.", false)
+	        return false
+	end
+	KL_STATE.active = true
+	KL_STATE.kills = 0
+	KL_STATE.fistNoted = false
+	klEquipWeapon(klCurrentMode())
+	pcall(function()
+	        humanoid:SetStateEnabled(Enum.HumanoidStateType.FallingDown, false)
+	        humanoid:SetStateEnabled(Enum.HumanoidStateType.Ragdoll, false)
+	        humanoid:SetStateEnabled(Enum.HumanoidStateType.PlatformStanding, false)
+	end)
+	KL_STATE.moveConn = RunService.Heartbeat:Connect(klMover)
+	KL_STATE.loopThread = task.spawn(klFarmLoop)
+	if not KL_STATE.cleanupAdded then
+	        KL_STATE.cleanupAdded = true
+	        addCleanup(function() klStopFarm() end)
+	end
+	showNotice("King Legacy: đã bật auto farm 1 - 5450.", true)
+	return true
+end
+
+-- ========== GIAO DIỆN TAB KING LEGACY ==========
+klFarmToggle = createToggle(KL_STATE.page, "Tự động cày level 1 - 5450", "Công tắc bật/tắt farm: TP tới đảo theo level -> nhận quest -> gom quái -> đánh + kĩ năng -> né boss. Không nhận được quest vẫn đánh quái lấy XP, đảo trống tự thử đảo khác.", false, function(value)
+	if value then
+	        if not klStartFarm() then klFarmToggle.SetSilent(false) end
+	else
+	        klStopFarm()
+	end
+end, 2)
+
+klCreateDropdown(KL_STATE.page, "Vũ khí farm", "Chọn vũ khí dùng khi farm: võ tay không, kiếm hoặc trái ác quỷ (bấm để mở danh sách).", KL_MODES, 1, function(mode)
+	KL_STATE.mode = mode
+	if KL_STATE.active then klEquipWeapon(mode) end
 end, 3)
 
--- Khung trạng thái
+createToggle(KL_STATE.page, "Dùng kĩ năng khi farm", "Vừa đánh thường (click) vừa cast các kĩ năng đã chọn vào quái.", false, function(value)
+	KL_STATE.skillsOn = value
+end, 4)
+
+KL_STATE.skillKeys = klOptionRow(KL_STATE.page, "Kĩ năng (Z X C V E)", "Chọn phím kĩ năng sẽ tự cast khi bật 'Dùng kĩ năng khi farm'.", KL_SKILL_ORDER, KL_STATE.skillKeys, 5, 34)
+
+createSlider(KL_STATE.page, "Khoảng cách bay từ mặt đất", "Độ cao đứng khi farm (1 - 400). Cao = an toàn, thấp = đánh thường trúng tốt hơn. Script tự hạ thấp lúc cận chiến.", 1, 400, KL_STATE.height, function(value)
+	KL_STATE.height = value
+end, 6)
+
 klStatus = Instance.new("Frame")
 klStatus.LayoutOrder = 7
 klStatus.Size = UDim2.new(1, 0, 0, 74)
@@ -3868,662 +4720,13 @@ addStroke(klStatus, Color3.fromRGB(31, 84, 140), 0.68, 1)
 klL1 = addText(klStatus, "Trạng thái: TẮT", 12, Enum.Font.GothamSemibold, GREEN)
 klL1.Position = UDim2.fromOffset(12, 8)
 klL1.Size = UDim2.new(1, -24, 0, 18)
-klL2 = addText(klStatus, "Level: ? • Đảo/Quest: - • Đã giết: 0 quái", 11, Enum.Font.Gotham, MUTED)
+klL2 = addText(klStatus, "Level: ? • Đảo: - • Quest: - • Đã giết: 0 quái", 11, Enum.Font.Gotham, MUTED)
 klL2.Position = UDim2.fromOffset(12, 34)
 klL2.Size = UDim2.new(1, -24, 0, 32)
 klL2.TextWrapped = true
 
--- ========== HÀM XỬ LÝ KING LEGACY ==========
-function klGetLevel()
-        local function num(v)
-                if v:IsA("IntValue") or v:IsA("NumberValue") then return v.Value end
-                return nil
-        end
-        local ls = LocalPlayer:FindFirstChild("leaderstats")
-        if ls then
-                for _, v in ipairs(ls:GetChildren()) do
-                        local nm = v.Name:lower()
-                        if (nm:find("level") or nm:find("lvl")) and num(v) then return num(v) end
-                end
-        end
-        for _, fn in ipairs({"Data", "Stats", "PlayerData"}) do
-                local f = LocalPlayer:FindFirstChild(fn)
-                if f then
-                        for _, v in ipairs(f:GetChildren()) do
-                                local nm = v.Name:lower()
-                                if (nm:find("level") or nm:find("lvl")) and num(v) then return num(v) end
-                        end
-                end
-        end
-        local found = KL_STATE.level
-        pcall(function()
-                local i = 0
-                for _, d in ipairs(PlayerGui:GetDescendants()) do
-                        i = i + 1
-                        if i > 600 then break end
-                        if d:IsA("TextLabel") and d.Visible then
-                                local t = d.Text or ""
-                                local m = t:match("[Ll][Vv]%.?%s*(%d+)") or t:match("(%d+)%s*/%s*5450")
-                                if m then
-                                        found = tonumber(m)
-                                        return
-                                end
-                        end
-                end
-        end)
-        return found
-end
-
-function klIslandOrder(lv)
-        local arr = {}
-        for i, isl in ipairs(KL_ISLANDS) do
-                local d
-                if lv >= isl.lv[1] and lv <= isl.lv[2] then
-                        d = i - 1000
-                else
-                        d = math.abs(lv - (isl.lv[1] + isl.lv[2]) * 0.5)
-                end
-                table.insert(arr, {isl = isl, d = d})
-        end
-        table.sort(arr, function(a, b) return a.d < b.d end)
-        local out = {}
-        for _, e in ipairs(arr) do table.insert(out, e.isl) end
-        return out
-end
-
-function klQuestNPCs()
-        if KL_STATE.npcCache and tick() - KL_STATE.npcCache.at < 15 then return KL_STATE.npcCache.list end
-        local out = {}
-        local function consider(m)
-                if m:IsA("Model") and m.Name and m.Name:lower():sub(1, 5) == "quest" then
-                        local r = m:FindFirstChild("HumanoidRootPart") or m:FindFirstChildWhichIsA("BasePart")
-                        if r then table.insert(out, {model = m, name = m.Name, pos = r.Position}) end
-                end
-        end
-        pcall(function()
-                local f = workspace:FindFirstChild("NPCS") or workspace:FindFirstChild("NPCs")
-                if f then
-                        for _, m in ipairs(f:GetChildren()) do consider(m) end
-                end
-        end)
-        if #out == 0 then
-                pcall(function()
-                        for _, m in ipairs(workspace:GetDescendants()) do consider(m) end
-                end)
-        end
-        KL_STATE.npcCache = {at = tick(), list = out}
-        return out
-end
-
-function klFindQuestNPC(islandName)
-        local list = klQuestNPCs()
-        if #list == 0 then return nil end
-        local lname = islandName:lower()
-        local exact = "quest " .. lname
-        local toks = {}
-        for w in lname:gmatch("%a+") do
-                if #w >= 3 and w ~= "the" and w ~= "of" and w ~= "and" then table.insert(toks, w) end
-        end
-        local best, bestScore = nil, 0
-        local myPos = root and root.Position or Vector3.new()
-        for _, npc in ipairs(list) do
-                local n = npc.name:lower()
-                local score = 0
-                if n == exact then score = 100 end
-                if n:find(lname, 1, true) then score = math.max(score, 80) end
-                for _, w in ipairs(toks) do
-                        if n:find(w, 1, true) then score = math.max(score, 40) end
-                end
-                if score > 0 then score = score - (npc.pos - myPos).Magnitude * 0.0005 end
-                if score > bestScore then best, bestScore = npc, score end
-        end
-        if bestScore >= 40 then return best end
-        return nil
-end
-
-function klExcluded(name)
-        local n = name:lower()
-        if n:sub(1, 5) == "quest" then return true end
-        for _, w in ipairs(KL_EXCLUDE) do
-                if n:find(w, 1, true) then return true end
-        end
-        return false
-end
-
-function klIsBoss(name)
-        local n = name:lower()
-        for _, w in ipairs(KL_BOSS_WORDS) do
-                if n:find(w, 1, true) then return true end
-        end
-        return false
-end
-
--- Tìm quái: 3 lớp - đúng tên quest -> quái gần nhất bỏ lọc tên -> quái bất kỳ
-function klCollectMobs(mobNames, aroundPos, radius, extraContainer)
-        local list = {}
-        local function consider(model, ignoreFilters)
-                if not model:IsA("Model") or not model.Name then return end
-                if Players:GetPlayerFromCharacter(model) then return end
-                if not ignoreFilters then
-                        if klExcluded(model.Name) then return end
-                        local st = KL_STATE.stuck[model.Name]
-                        if st and tick() < st then return end
-                        if model:FindFirstChildWhichIsA("ProximityPrompt", true) then return end
-                end
-                local hum = model:FindFirstChildOfClass("Humanoid")
-                local r = model:FindFirstChild("HumanoidRootPart") or model:FindFirstChildWhichIsA("BasePart")
-                if hum and r and hum.Health > 0 then
-                        local d = (r.Position - aroundPos).Magnitude
-                        if d <= radius then table.insert(list, {model = model, hum = hum, root = r, name = model.Name, dist = d}) end
-                end
-        end
-        local function scan(container, ignoreFilters)
-                if not container then return end
-                pcall(function()
-                        for _, m in ipairs(container:GetChildren()) do consider(m, ignoreFilters) end
-                end)
-        end
-        scan(workspace:FindFirstChild("Enemies"))
-        if #list == 0 then scan(workspace) end
-        if #list == 0 and extraContainer and extraContainer ~= workspace then scan(extraContainer) end
-        -- tầng 4: quét sâu toàn map (chỉ khi rỗng và tối đa 1 lần / 3 giây để không nặng máy)
-        if #list == 0 and (not KL_STATE.lastDeepScan or tick() - KL_STATE.lastDeepScan > 3) then
-                KL_STATE.lastDeepScan = tick()
-                pcall(function()
-                        for _, m in ipairs(workspace:GetDescendants()) do
-                                if m:IsA("Model") then consider(m, false) end
-                        end
-                end)
-        end
-        if #list == 0 then scan(workspace, true) end
-        if mobNames and #mobNames > 0 and #list > 0 then
-                local matched = {}
-                for _, m in ipairs(list) do
-                        local n = m.name:lower()
-                        for _, mn in ipairs(mobNames) do
-                                local k = mn:lower()
-                                if k ~= "" and (n:find(k, 1, true) or k:find(n, 1, true)) then
-                                        table.insert(matched, m)
-                                        break
-                                end
-                        end
-                end
-                if #matched > 0 then list = matched end
-        end
-        table.sort(list, function(a, b) return a.dist < b.dist end)
-        return list
-end
-
-function klReadProgress()
-        if tick() - KL_STATE.lastProgAt < 1 then return end
-        KL_STATE.lastProgAt = tick()
-        KL_STATE.prog = nil
-        pcall(function()
-                for _, d in ipairs(PlayerGui:GetDescendants()) do
-                        if d:IsA("TextLabel") and d.Visible then
-                                local t = d.Text or ""
-                                if #t <= 60 then
-                                        local a, b = t:match("(%d+)%s*/%s*(%d+)")
-                                        if a and b then
-                                                local cur, need = tonumber(a), tonumber(b)
-                                                if cur and need and need > 0 and need <= 50 and cur <= need then
-                                                        KL_STATE.prog = {cur = cur, need = need, text = t}
-                                                        break
-                                                end
-                                        end
-                                end
-                        end
-                end
-        end)
-end
-
-function klQuestTargetName()
-        klReadProgress()
-        if not KL_STATE.prog then return nil end
-        local t = KL_STATE.prog.text
-        t = t:gsub("%d+%s*/%s*%d+", " ")
-        t = t:gsub("%p", " ")
-        t = t:gsub("[Dd]efeat", " ")
-        t = t:gsub("[Kk]ill", " ")
-        t = t:gsub("Tiêu diệt", " ")
-        t = t:gsub("^%s+", ""):gsub("%s+$", "")
-        if #t >= 3 and #t <= 40 then return t end
-        return nil
-end
-
-function klTP(pos)
-        refreshCharacter()
-        if root then
-                root.CFrame = CFrame.new(pos)
-                pcall(function()
-                        root.AssemblyLinearVelocity = Vector3.zero
-                        root.AssemblyAngularVelocity = Vector3.zero
-                end)
-        end
-end
-
-function klToolMatch(name, hints)
-        local n = name:lower()
-        for _, h in ipairs(hints) do
-                if n:find(h, 1, true) then return true end
-        end
-        return false
-end
-
-function klFindTool(hints)
-        refreshCharacter()
-        if character then
-                for _, t in ipairs(character:GetChildren()) do
-                        if t:IsA("Tool") and klToolMatch(t.Name, hints) then return t end
-                end
-        end
-        local bp = LocalPlayer:FindFirstChildOfClass("Backpack")
-        if bp then
-                for _, t in ipairs(bp:GetChildren()) do
-                        if t:IsA("Tool") and klToolMatch(t.Name, hints) then return t end
-                end
-        end
-        return nil
-end
-
-function klEquipWeapon(mode)
-        refreshCharacter()
-        if not humanoid then return end
-        if mode == "vo" then
-                pcall(function() humanoid:UnequipTools() end)
-                return
-        end
-        local hints = mode == "kiem" and KL_SWORD_HINTS or KL_FRUIT_HINTS
-        local tool = klFindTool(hints)
-        if not tool and mode == "kiem" then
-                local bp = LocalPlayer:FindFirstChildOfClass("Backpack")
-                if bp then
-                        for _, t in ipairs(bp:GetChildren()) do
-                                if t:IsA("Tool") and not klToolMatch(t.Name, KL_FRUIT_HINTS) then
-                                        tool = t
-                                        break
-                                end
-                        end
-                end
-        end
-        if tool then
-                pcall(function() tool.Parent = character end)
-        elseif mode == "trai" and not KL_STATE.fistNoted then
-                KL_STATE.fistNoted = true
-                showNotice("King Legacy: không thấy trái ác quỷ trong balo, tạm đánh tay không.", false)
-        end
-end
-
-function klCurrentMode()
-        local order = {}
-        for _, pair in ipairs(KL_MODES) do
-                if KL_STATE.weapons[pair[1]] then table.insert(order, pair[2]) end
-        end
-        if #order == 0 then return "vo" end
-        return order[((KL_STATE.weaponIdx - 1) % #order) + 1]
-end
-
-function klNextWeapon()
-        KL_STATE.weaponIdx = KL_STATE.weaponIdx + 1
-        klEquipWeapon(klCurrentMode())
-end
-
-function klCastSelectedSkills()
-        for _, key in ipairs(KL_SKILL_ORDER) do
-                if not KL_STATE.active then return end
-                if KL_STATE.skillKeys[key] then
-                        pcall(function()
-                                local vim = game:GetService("VirtualInputManager")
-                                vim:SendKeyEvent(true, Enum.KeyCode[key], false, game)
-                                task.wait(0.05)
-                                vim:SendKeyEvent(false, Enum.KeyCode[key], false, game)
-                        end)
-                        task.wait(0.5)
-                end
-        end
-end
-
-function klClickPoint()
-        local cam = workspace.CurrentCamera
-        local vp = cam and cam.ViewportSize or Vector2.new(800, 600)
-        local p = Vector2.new(vp.X * 0.5, vp.Y * 0.5)
-        pcall(function()
-                if Main.Visible then
-                        local mp, ms = Main.AbsolutePosition, Main.AbsoluteSize
-                        if p.X > mp.X and p.X < mp.X + ms.X and p.Y > mp.Y and p.Y < mp.Y + ms.Y then
-                                p = Vector2.new(mp.X + ms.X + 40, vp.Y * 0.5)
-                                if p.X > vp.X - 10 then p = Vector2.new(mp.X - 40, vp.Y * 0.5) end
-                        end
-                end
-        end)
-        return p
-end
-
-function klAttackOnce()
-        refreshCharacter()
-        local mode = klCurrentMode()
-        if mode ~= "trai" or not KL_STATE.skillsOn then KL_STATE.dipUntil = tick() + 0.55 end
-        local tool = character and character:FindFirstChildOfClass("Tool")
-        if tool then pcall(function() tool:Activate() end) end
-        local done = false
-        pcall(function()
-                local vim = game:GetService("VirtualInputManager")
-                local p = klClickPoint()
-                vim:SendMouseButtonEvent(p.X, p.Y, 0, true, game, 0)
-                vim:SendMouseButtonEvent(p.X, p.Y, 0, false, game, 0)
-                done = true
-        end)
-        if not done and mouse1click then pcall(mouse1click) end
-end
-
-function klGather(mobNames, centerPos)
-        local mobs = klCollectMobs(mobNames, centerPos, 130, nil)
-        local n = math.min(6, #mobs)
-        for i = 1, n do
-                local m = mobs[i]
-                pcall(function()
-                        local a = (i / math.max(1, n)) * math.pi * 2
-                        local p = centerPos + Vector3.new(math.cos(a) * 5, 0.5, math.sin(a) * 5)
-                        m.root.CFrame = CFrame.new(p, centerPos)
-                        m.root.AssemblyLinearVelocity = Vector3.zero
-                end)
-        end
-end
-
-function klHasQuestAncestor(inst)
-        local cur = inst
-        for _ = 1, 4 do
-                cur = cur.Parent
-                if not cur then return false end
-                local n = cur.Name:lower()
-                if n:find("quest", 1, true) or n:find("dialog", 1, true) or n:find("npc", 1, true) then return true end
-        end
-        return false
-end
-
-function klAcceptQuest(npc)
-        local prompts = {}
-        pcall(function()
-                for _, d in ipairs(npc.model:GetDescendants()) do
-                        if d:IsA("ProximityPrompt") then table.insert(prompts, d) end
-                end
-        end)
-        local fired = false
-        for _, pr in ipairs(prompts) do
-                pcall(function()
-                        if fireproximityprompt then
-                                fireproximityprompt(pr)
-                                fired = true
-                        end
-                end)
-                if fired then break end
-        end
-        if not fired then
-                KL_STATE.anchor = nil
-                klTP(npc.pos + Vector3.new(0, 4, 0))
-                task.wait(0.15)
-                for _, pr in ipairs(prompts) do
-                        pcall(function()
-                                local vim = game:GetService("VirtualInputManager")
-                                vim:SendKeyEvent(true, Enum.KeyCode.E, false, game)
-                                task.wait(0.08)
-                                vim:SendKeyEvent(false, Enum.KeyCode.E, false, game)
-                        end)
-                        task.wait(0.25)
-                end
-        end
-        task.wait(0.35)
-        pcall(function()
-                local vim = game:GetService("VirtualInputManager")
-                for _, d in ipairs(PlayerGui:GetDescendants()) do
-                        if d:IsA("TextButton") and d.Visible and klHasQuestAncestor(d) then
-                                local t = (d.Text or ""):lower()
-                                if t == "accept" or t:find("accept quest", 1, true) or t:find("nhận quest", 1, true) then
-                                        local p = d.AbsolutePosition + d.AbsoluteSize / 2
-                                        vim:SendMouseButtonEvent(p.X, p.Y, 0, true, game, 0)
-                                        vim:SendMouseButtonEvent(p.X, p.Y, 0, false, game, 0)
-                                        break
-                                end
-                        end
-                end
-        end)
-        KL_STATE.anchor = npc.pos
-end
-
-function klMover()
-        if not KL_STATE.active then return end
-        refreshCharacter()
-        if not root or not root.Parent then return end
-        if humanoid and humanoid.Health <= 0 then return end
-        local base = KL_STATE.anchor
-        if not base then return end
-        local now = tick()
-        local h = KL_STATE.height
-        if now < KL_STATE.dipUntil then h = math.min(h, 9) end
-        local pos = base + Vector3.new(0, h, 0)
-        if now < KL_STATE.dodgeUntil then
-                pos = pos + KL_STATE.dodgeVec * 26 + Vector3.new(0, 10, 0)
-        end
-        local look = pos + Vector3.new(0, 0, -1)
-        local f = KL_STATE.face
-        if f and f.Parent then
-                look = f.Position + Vector3.new(0, math.min(h * 0.6, 8), 0)
-        end
-        if (look - pos).Magnitude < 0.05 then look = pos + Vector3.new(0, 0, -1) end
-        root.CFrame = CFrame.new(pos, look)
-        pcall(function()
-                root.AssemblyLinearVelocity = Vector3.zero
-                root.AssemblyAngularVelocity = Vector3.zero
-        end)
-end
-
-function klFightTarget(target, mobNames)
-        local startTick = tick()
-        while KL_STATE.active do
-                refreshCharacter()
-                if not root or not humanoid or humanoid.Health <= 0 then return "dead", false end
-                if not target.model.Parent or not target.root.Parent or target.hum.Health <= 0 then return "killed", true end
-                KL_STATE.anchor = target.root.Position
-                KL_STATE.face = target.root
-                local now = tick()
-                if klIsBoss(target.name) then
-                        pcall(function()
-                                if #target.hum:GetPlayingAnimationTracks() > 0 and now - KL_STATE.lastDodge > 1.4 then
-                                        KL_STATE.lastDodge = now
-                                        local a = math.random() * math.pi * 2
-                                        KL_STATE.dodgeVec = Vector3.new(math.cos(a), 0, math.sin(a))
-                                        KL_STATE.dodgeUntil = now + 0.75
-                                end
-                        end)
-                        if now - KL_STATE.lastStrafe > 5 then
-                                KL_STATE.lastStrafe = now
-                                local a = math.random() * math.pi * 2
-                                KL_STATE.dodgeVec = Vector3.new(math.cos(a), 0, math.sin(a))
-                                KL_STATE.dodgeUntil = now + 0.4
-                        end
-                end
-                if now - KL_STATE.lastWeaponSwitch > 12 then
-                        KL_STATE.lastWeaponSwitch = now
-                        klNextWeapon()
-                end
-                if KL_STATE.skillsOn and now - KL_STATE.lastSkillCast > 3.5 then
-                        KL_STATE.lastSkillCast = now
-                        klCastSelectedSkills()
-                end
-                if now - KL_STATE.lastM1 > 0.22 then
-                        KL_STATE.lastM1 = now
-                        klAttackOnce()
-                end
-                if now - KL_STATE.lastGather > 0.6 then
-                        KL_STATE.lastGather = now
-                        klGather(mobNames, target.root.Position)
-                end
-                klReadProgress()
-                if KL_STATE.prog and KL_STATE.prog.cur >= KL_STATE.prog.need then return "reaccept", false end
-                if now - startTick > 45 and target.hum.Health >= target.hum.MaxHealth * 0.985 then
-                        return "stuck", false
-                end
-                task.wait(0.05)
-        end
-        return "stop", false
-end
-
-function klFarmLoop()
-        while KL_STATE.active do
-                refreshCharacter()
-                if not root or not humanoid or humanoid.Health <= 0 then
-                        KL_STATE.status = "Chờ hồi sinh..."
-                        while KL_STATE.active and (not root or not humanoid or humanoid.Health <= 0) do
-                                task.wait(0.5)
-                                refreshCharacter()
-                        end
-                        if not KL_STATE.active then break end
-                        task.wait(0.4)
-                end
-                KL_STATE.level = klGetLevel()
-                local picked = nil
-                for _, isl in ipairs(klIslandOrder(KL_STATE.level)) do
-                        if tick() > (KL_STATE.skipUntil[isl.is] or 0) then
-                                local npc = klFindQuestNPC(isl.is)
-                                if npc then
-                                        picked = {isl = isl, npc = npc}
-                                        break
-                                end
-                        end
-                end
-                if not picked then
-                        KL_STATE.status = "Không thấy Quest NPC phù hợp"
-                        task.wait(2.5)
-                else
-                        local island, npc = picked.isl, picked.npc
-                        KL_STATE.islandText = island.is
-                        KL_STATE.status = "TP: " .. island.is
-                        KL_STATE.anchor = npc.pos
-                        KL_STATE.face = nil
-                        klTP(npc.pos + Vector3.new(0, math.max(KL_STATE.height, 14), 0))
-                        task.wait(0.25)
-                        KL_STATE.status = "Nhận quest: " .. island.is
-                        klAcceptQuest(npc)
-                        KL_STATE.prog = nil
-                        task.wait(0.6)
-                        local mobNames = {}
-                        for _, n in ipairs(island.mobs or {}) do table.insert(mobNames, n) end
-                        local gName = klQuestTargetName()
-                        if gName then table.insert(mobNames, gName) end
-                        local killsSince, questKills, acceptAt, tries = 0, 5, tick(), 0
-                        while KL_STATE.active do
-                                refreshCharacter()
-                                if not root or not humanoid or humanoid.Health <= 0 then break end
-                                klReadProgress()
-                                if KL_STATE.prog then
-                                        questKills = math.max(KL_STATE.prog.need, 1)
-                                        killsSince = KL_STATE.prog.cur
-                                end
-                                if killsSince >= questKills or tick() - acceptAt > 150 then break end
-                                if killsSince == 0 and not KL_STATE.prog and tick() - acceptAt > 22 then
-                                        tries = tries + 1
-                                        if tries >= 3 then
-                                                KL_STATE.skipUntil[island.is] = tick() + 120
-                                                showNotice("King Legacy: không nhận được quest ở " .. island.is .. ", thử đảo khác.", false)
-                                                break
-                                        end
-                                        klAcceptQuest(npc)
-                                        acceptAt = tick()
-                                end
-                                local mobs = klCollectMobs(mobNames, root.Position, 500, npc.model.Parent)
-                                if #mobs == 0 then mobs = klCollectMobs(mobNames, npc.pos, 300, npc.model.Parent) end
-                                local target = mobs[1]
-                                if not target then
-                                        KL_STATE.status = "Chờ quái respawn (" .. island.is .. ")"
-                                        task.wait(1.5)
-                                else
-                                        KL_STATE.status = "Đánh: " .. target.name
-                                        local r, gotKill = klFightTarget(target, mobNames)
-                                        if gotKill then
-                                                killsSince = killsSince + 1
-                                                KL_STATE.kills = KL_STATE.kills + 1
-                                        end
-                                        if r == "stuck" then KL_STATE.stuck[target.name] = tick() + 10 end
-                                        if r == "reaccept" or r == "dead" then break end
-                                end
-                                task.wait(0.05)
-                        end
-                end
-                task.wait(0.15)
-        end
-end
-
-function klStopFarm()
-        KL_STATE.active = false
-        if KL_STATE.moveConn then KL_STATE.moveConn:Disconnect() KL_STATE.moveConn = nil end
-        if KL_STATE.loopThread then pcall(function() task.cancel(KL_STATE.loopThread) end) KL_STATE.loopThread = nil end
-        refreshCharacter()
-        if humanoid then
-                pcall(function()
-                        humanoid:SetStateEnabled(Enum.HumanoidStateType.FallingDown, true)
-                        humanoid:SetStateEnabled(Enum.HumanoidStateType.Ragdoll, true)
-                        humanoid:SetStateEnabled(Enum.HumanoidStateType.PlatformStanding, true)
-                        humanoid:ChangeState(Enum.HumanoidStateType.GettingUp)
-                end)
-        end
-        KL_STATE.anchor = nil
-        KL_STATE.face = nil
-        KL_STATE.status = "TẮT"
-        KL_STATE.islandText = "-"
-        showNotice("King Legacy: đã tắt auto farm.", false)
-end
-
-function klStartFarm()
-        if KL_STATE.active then return end
-        refreshCharacter()
-        if not root then
-                showNotice("Chưa có nhân vật.", false)
-                return
-        end
-        KL_STATE.active = true
-        KL_STATE.kills = 0
-        KL_STATE.weaponIdx = 1
-        KL_STATE.lastWeaponSwitch = tick()
-        klEquipWeapon(klCurrentMode())
-        pcall(function()
-                humanoid:SetStateEnabled(Enum.HumanoidStateType.FallingDown, false)
-                humanoid:SetStateEnabled(Enum.HumanoidStateType.Ragdoll, false)
-                humanoid:SetStateEnabled(Enum.HumanoidStateType.PlatformStanding, false)
-        end)
-        KL_STATE.moveConn = RunService.Heartbeat:Connect(klMover)
-        KL_STATE.loopThread = task.spawn(klFarmLoop)
-        if not KL_STATE.cleanupAdded then
-                KL_STATE.cleanupAdded = true
-                addCleanup(function() klStopFarm() end)
-        end
-        showNotice("King Legacy: đã bật auto farm 1 - 5450.", true)
-end
-
-createStateButton(KL_STATE.page, "Tự động cày level từ 1 - 5450", "TP đảo -> nhận quest theo level -> gom quái -> đánh + kĩ năng -> né boss. Tự đổi đảo khi lên level mới.", klStartFarm, klStopFarm, 2)
-
-createButton(KL_STATE.page, "Dịch chuyển tới Quest NPC", "Tìm Quest NPC phù hợp level hiện tại, dịch chuyển tới và nhận quest (không tự đánh).", function()
-        refreshCharacter()
-        if not root then
-                showNotice("Chưa có nhân vật.", false)
-                return
-        end
-        local lv = klGetLevel()
-        KL_STATE.level = lv
-        for _, isl in ipairs(klIslandOrder(lv)) do
-                local npc = klFindQuestNPC(isl.is)
-                if npc then
-                        KL_STATE.anchor = npc.pos
-                        klTP(npc.pos + Vector3.new(0, math.max(KL_STATE.height, 14), 0))
-                        klAcceptQuest(npc)
-                        showNotice("Đã tới Quest NPC: " .. npc.name, true)
-                        return
-                end
-        end
-        showNotice("Không tìm thấy Quest NPC phù hợp.", false)
-end, 9)
-
 klNote = Instance.new("Frame")
-klNote.LayoutOrder = 10
+klNote.LayoutOrder = 8
 klNote.Size = UDim2.new(1, 0, 0, 74)
 klNote.BackgroundColor3 = Color3.fromRGB(8, 29, 58)
 klNote.BackgroundTransparency = 0.45
@@ -4531,20 +4734,19 @@ klNote.BorderSizePixel = 0
 klNote.Parent = KL_STATE.page
 addCorner(klNote, 8)
 addStroke(klNote, Color3.fromRGB(31, 84, 140), 0.8, 1)
-klNoteText = addText(klNote, "Mẹo: mở khóa Sea 2 (War Island -> Traveler) và Sea 3 (The Squid -> Kraken Tentacle) trước khi farm các đảo đó. Island chưa có dữ liệu tên quái sẽ tự nhắm quái gần Quest NPC nhất. Nên tắt farm khi muốn đi thuyền tự do.", 9, Enum.Font.Gotham, MUTED)
+klNoteText = addText(klNote, "Mở khóa Sea 2: nói chuyện Traveler ở War Island (Lv2250, cần Map). Mở khóa Sea 3: nói chuyện The Squid rồi đánh Kraken Tentacle (Lv4000+). Đảo chưa có dữ liệu tên quái sẽ tự nhắm quái gần Quest NPC nhất. Farm không quest vẫn có XP.", 9, Enum.Font.Gotham, MUTED)
 klNoteText.Position = UDim2.fromOffset(12, 8)
 klNoteText.Size = UDim2.new(1, -24, 1, -16)
 klNoteText.TextWrapped = true
 klNoteText.TextYAlignment = Enum.TextYAlignment.Center
 
 task.spawn(function()
-        while ScreenGui.Parent do
-                klL1.Text = "Trạng thái: " .. (KL_STATE.active and "BẬT" or "TẮT") .. " — " .. KL_STATE.status
-                klL1.TextColor3 = KL_STATE.active and GREEN or RED
-                klL2.Text = string.format("Level: %s • Đảo/Quest: %s • Đã giết: %d quái", KL_STATE.level > 0 and tostring(KL_STATE.level) or "?", KL_STATE.islandText, KL_STATE.kills)
-                task.wait(0.5)
-        end
+	while ScreenGui.Parent do
+	        klL1.Text = "Trạng thái: " .. (KL_STATE.active and "BẬT" or "TẮT") .. " — " .. KL_STATE.status
+	        klL1.TextColor3 = KL_STATE.active and GREEN or RED
+	        klL2.Text = string.format("Level: %s • Đảo: %s • Quest: %s • Đã giết: %d quái", KL_STATE.level > 0 and tostring(KL_STATE.level) or "?", KL_STATE.islandText, KL_STATE.questText, KL_STATE.kills)
+	        task.wait(0.5)
+	end
 end)
-
 
 print("[ThoScript] Loaded build " .. SCRIPT_BUILD)
