@@ -1419,506 +1419,680 @@ createButton(SettingsPage,"Khởi động lại script","Xóa GUI và chạy l�
 end,4)
 
 -- =========================================================
--- ===== KING LEGACY TAB ===================================
+-- ===== KING LEGACY TAB (FULL FIX) ========================
 -- =========================================================
 
 createSection(KLPage, "King Legacy Auto Farm", 1)
 
--- Bảng đảo theo level (First Sea → Second Sea → Third Sea)
--- Mỗi entry: {minLv, maxLv, islandName, questNPCKeywords, mobKeywords, isBoss}
+-- =========================================================
+-- DỮ LIỆU ĐẢO ĐÃ SỬA (Update 11 - 11/2026)
+-- Mỗi entry: {minLv, maxLv, islandName, questNPCKeywords, mobKeywords, hasNormalMob}
+-- questNPCKeywords CHỈ chứa "Quest" (hoặc tên NPC quest đã xác nhận)
+-- mobKeywords là tên quái thật trong game
+-- hasNormalMob = false nếu đảo chỉ có boss/quest đặc biệt
+-- =========================================================
 local KL_ISLANDS = {
-	{1,   50,   "Starter Island",        {"Quest","Instructor","Morgan"},      {"Bandit","Pirate","Thug"},          false},
-	{50,  100,  "Pirate Island",         {"Quest","NPC"},                      {"Pirate","Clown","Buggy"},          false},
-	{100, 180,  "Soldier Island",        {"Quest","Old Man"},                  {"Soldier","Marine","Navy"},         false},
-	{180, 250,  "Shark Island",          {"Quest","Sailor"},                   {"Fishman","Shark","Half Robot"},    false},
-	{250, 400,  "Chef Ship",             {"Quest","Sailor"},                   {"Chef","Cook","Don Krieg"},         false},
-	{400, 525,  "Snow Island",           {"Quest","Sailor"},                   {"Snow Soldier","Soldier","Guard"},  false},
-	{525, 800,  "Sand Kingdom",          {"Quest","Sailor","White Man"},       {"Bandit","Guard","Sand"},           false},
-	{800, 1000, "Sky Island",            {"Quest","Sailor","Red Bird"},        {"Sky Warrior","Bird","Soldier"},    false},
-	{1000,1250, "Bubble Island",         {"Quest","Sailor"},                   {"Warrior","Guard","Fighter"},       false},
-	{1250,1500, "Lobby Island",          {"Quest","Sailor"},                   {"Justice","Soldier","Enforcer"},    false},
-	{1500,1750, "Zombie Island",         {"Quest","Sailor"},                   {"Zombie","Undead","Ghoul"},         false},
-	{1750,2000, "War Island",            {"Quest","Sailor"},                   {"Warrior","Marine","Admiral"},      false},
-	{2000,2250, "Fishland",              {"Quest","Sailor"},                   {"Fishman","Merman","Guard"},        false},
-	-- Second Sea
-	{2250,2400, "Floresco 1",            {"Quest","Sailor"},                   {"Warrior","Guard","Soldier"},       false},
-	{2400,2550, "Hibernus Land",         {"Quest","Sailor"},                   {"Fighter","Guard","Ice"},           false},
-	{2550,2700, "Floresco 2",            {"Quest","Sailor"},                   {"Warrior","Guard","Elite"},         false},
-	{2700,2850, "Carcer",                {"Quest","Sailor"},                   {"Prison","Guard","Warden"},         false},
-	{2850,3025, "Torrefacio",            {"Quest","Sailor"},                   {"Warrior","Elite","Guard"},         false},
-	{3025,3100, "Skull Island",          {"Quest","Sailor","Oculus","VII"},    {"Skull","Pirate","Guard"},          false},
-	{3100,3200, "Dead Tundra",           {"Quest","Sailor","IV","I"},          {"Tundra","Ice","Soldier"},          false},
-	{3200,3300, "Loaf Island",           {"Quest","Sailor","II","VI"},         {"Big Mom","Guard","Soldier"},       false},
-	{3300,3400, "Shred Endangering",     {"Quest","Sailor"},                   {"Ice","Crimson","Guard"},           false},
-	{3400,3500, "Pirate Skull Island",   {"Quest","IX","Pung","Dacian"},       {"Pirate","Guard","Skull"},          false},
-	{3500,3600, "Soldier Headquarters",  {"Quest","Sailor"},                   {"Marine","Soldier","Admiral"},      false},
-	{3600,4000, "Fiore",                 {"Quest","Sailor"},                   {"Warrior","Guard","Elite"},         false},
-	-- Third Sea
-	{4000,4300, "The Unearthly",         {"Quest","Sailor"},                   {"Unearthly","Warrior","Beast"},     false},
-	{4300,4400, "The Shallow",           {"Quest","Sailor"},                   {"Shallow","Warrior","Guard"},       false},
-	{4400,4550, "Drakenhold Fortress",   {"Quest","Sailor"},                   {"Dragon","Knight","Guard"},         false},
-	{4550,4800, "Forgotten Coliseum",    {"Quest","Sailor"},                   {"Gladiator","Warrior","Beast"},     false},
-	{4800,5000, "Crownfall Isle",        {"Quest","Sailor","Tiki Taka"},       {"Elite","Warrior","Champion"},      false},
-	{5000,5250, "Land of Detention",     {"Quest","Sailor"},                   {"Elite","Guard","Warden"},          false},
-	{5250,5450, "Primeval Isle",         {"Quest","Sailor"},                   {"Ancient","Beast","Elite"},         false},
+    -- ================= FIRST SEA =================
+    {0,   50,   "Starter Island",       {"Quest"},                       {"Soldier", "Clown Pirate"}, true},
+    {50,  100,  "Pirate Island",        {"Quest"},                       {"Clown Pirate", "Clown Swordsman"}, true},
+    {100, 180,  "Soldier Island",       {"Quest"},                       {"Commander"}, true},
+    {180, 250,  "Shark Island",         {"Quest"},                       {"Fighter Fishman", "Karate Fishman"}, true},
+    {250, 400,  "Chef Ship",            {"Quest"},                       {"Trainer Chef"}, true},
+    {400, 500,  "Snow Island",          {"Quest"},                       {"Snow Soldier"}, true},
+    {500, 525,  "Rocks Island",         {"Quest"},                       {}, false},
+    {525, 800,  "Sand Kingdom",         {"Quest"},                       {}, false},
+    {800, 1000, "Sky Island",           {"Quest"},                       {"Sky Soldier"}, true},
+    {1000,1250, "Bubble Island",        {"Quest"},                       {"Elite Soldier"}, true},
+    {1250,1500, "Lobby Island",         {"Quest"},                       {}, false},
+    {1500,1700, "Zombie Island",        {"Quest"},                       {"Zombie"}, true},
+    {1700,2000, "War Island",           {"Quest"},                       {"New World Pirate"}, true},
+    {2000,2250, "Fishland",             {"Quest"},                       {"Fishman", "Fishman Soldier"}, true},
+
+    -- ================= SECOND SEA =================
+    {2250,2300, "Floresco",             {"Quest"},                       {"Beast Pirate"}, true},
+    {2300,2350, "Floresco",             {"Quest"},                       {"Beast Swordsman"}, true},
+    {2350,2400, "Floresco",             {"Quest"},                       {"Gazelle Man"}, true},
+    {2400,2450, "Hibernus Land",        {"Quest"},                       {"Bandit Beast Pirate"}, true},
+    {2450,2500, "Hibernus Land",        {"Quest"},                       {"Powerful Beast Pirate"}, true},
+    {2500,2700, "Carcer",               {"Quest"},                       {"Elite Beast Pirate"}, true},
+    {2700,2750, "Carcer",               {"Quest"},                       {"Elite Beast Pirate"}, true},
+    {2750,2800, "Carcer",               {"Quest"},                       {"Bear Man"}, true},
+    {2850,2900, "Torrefacio",           {"Quest"},                       {"Petra"}, true},
+    {2950,3025, "Viridans",             {"Quest"},                       {}, false},
+    {3025,3075, "Skull Island",         {"Quest"},                       {"Elite Skeleton"}, true},
+    {3100,3125, "Dead Tundra",          {"Quest"},                       {"Desert Thief"}, true},
+    {3125,3150, "Dead Tundra",          {"Quest"},                       {"Anubis"}, true},
+    {3150,3200, "Dead Tundra",          {"Quest"},                       {"Pharaoh", "Flame User"}, true},
+    {3200,3300, "Loaf Island",          {"Quest"},                       {"Sunken Vessel", "Biscuit Man", "Dough Master"}, true},
+    {3300,3400, "Shred Endangering",    {"Quest"},                       {}, false},
+    {3400,3500, "Pirate Skull Island",  {"Quest"},                       {"Dark Beard Servant"}, true},
+    {3500,3600, "Soldier Headquarter",  {"Quest"},                       {"Vice Admiral"}, true},
+    {3600,3700, "Fiore",                {"Quest"},                       {"Fiore Gladiator"}, true},
+    {3700,3800, "Fiore",                {"Quest"},                       {"Fiore Fighter"}, true},
+    {3800,4000, "Fiore",                {"Quest"},                       {"Fiore Pirate", "Dead Troupe"}, true},
+
+    -- ================= THIRD SEA =================
+    {4000,4050, "The Unearthly",        {"Quest"},                       {"Deep Diver"}, true},
+    {4050,4100, "The Unearthly",        {"Quest"},                       {"Fugitive"}, true},
+    {4100,4150, "The Unearthly",        {"Quest"},                       {"Deep one Villager"}, true},
+    {4150,4200, "The Unearthly",        {"Quest"},                       {"Fishman Guardian"}, true},
+    {4200,4250, "The Unearthly",        {"Quest"},                       {"The deep one"}, true},
+    {4250,4300, "The Unearthly",        {"Quest"},                       {"Fishman King's Guard"}, true},
+    {4300,4325, "The Shallow",          {"Quest"},                       {"jungle gorila"}, true},
+    {4325,4350, "The Shallow",          {"Quest"},                       {"wildness gorilla"}, true},
+    {4350,4375, "The Shallow",          {"Quest"},                       {"jungle ape"}, true},
+    {4375,4400, "The Shallow",          {"Quest"},                       {"cyborg gorila"}, true},
+    {4400,4550, "Drakenhold Fortress",  {"Quest"},                       {}, false},
+    {4550,4800, "Forgotten Coliseum",   {"Quest"},                       {}, false},
+    {4800,4900, "Land of Detention",    {"Quest"},                       {"Rouge Prisoner", "Prisoner Buccaneer"}, true},
+    {4900,5000, "Crownfall Isle",       {"Quest"},                       {}, false},
+    {5000,5450, "Primeval Isle",        {"Quest"},                       {}, false},
 }
 
--- State KL
+-- =========================================================
+-- STATE
+-- =========================================================
 local KLState = {
-	active       = false,
-	weaponType   = "Võ",           -- "Võ" | "Kiếm" | "Trái"
-	flyHeight    = 15,             -- độ cao bay khi farm
-	skills       = {Z=false,X=false,C=false,V=false,E=false},
-	currentIsland= nil,
-	farmThread   = nil,
-	statusLabel  = nil,
-	bossAvoid    = true,
+    active       = false,
+    weaponType   = "Võ",
+    flyHeight    = 15,
+    skills       = {Z=false, X=false, C=false, V=false, E=false},
+    currentIsland= nil,
+    farmThread   = nil,
+    statusLabel  = nil,
+    bossAvoid    = true,
 }
 
--- Tìm đảo phù hợp với level hiện tại
+-- =========================================================
+-- HÀM TIỆN ÍCH
+-- =========================================================
+
 local function KL_getIslandForLevel(lvl)
-	for _,entry in ipairs(KL_ISLANDS) do
-		if lvl >= entry[1] and lvl < entry[2] then return entry end
-	end
-	return KL_ISLANDS[#KL_ISLANDS]
+    for _, entry in ipairs(KL_ISLANDS) do
+        if lvl >= entry[1] and lvl < entry[2] then return entry end
+    end
+    return KL_ISLANDS[#KL_ISLANDS]
 end
 
--- Lấy level của player trong King Legacy
 local function KL_getPlayerLevel()
-	local stats = LocalPlayer:FindFirstChild("leaderstats") or LocalPlayer:FindFirstChild("Stats") or LocalPlayer:FindFirstChild("Data")
-	if stats then
-		for _, v in ipairs(stats:GetChildren()) do
-			local n = v.Name:lower()
-			if n=="level" or n=="lvl" or n=="lv" then
-				local ok,val = pcall(function() return tonumber(v.Value) end); if ok and val then return val end
-			end
-		end
-	end
-	-- fallback: tìm trong DataFolder hoặc PlayerData
-	for _, obj in ipairs(LocalPlayer:GetChildren()) do
-		if obj:IsA("Folder") or obj:IsA("Configuration") then
-			for _, v in ipairs(obj:GetChildren()) do
-				local n=v.Name:lower()
-				if n=="level" or n=="lvl" then local ok,val=pcall(function() return tonumber(v.Value) end); if ok and val then return val end end
-			end
-		end
-	end
-	return 1
+    local stats = LocalPlayer:FindFirstChild("leaderstats")
+        or LocalPlayer:FindFirstChild("Stats")
+        or LocalPlayer:FindFirstChild("Data")
+    if stats then
+        for _, v in ipairs(stats:GetChildren()) do
+            local n = v.Name:lower()
+            if n == "level" or n == "lvl" or n == "lv" then
+                local ok, val = pcall(function() return tonumber(v.Value) end)
+                if ok and val then return val end
+            end
+        end
+    end
+    for _, obj in ipairs(LocalPlayer:GetChildren()) do
+        if obj:IsA("Folder") or obj:IsA("Configuration") then
+            for _, v in ipairs(obj:GetChildren()) do
+                local n = v.Name:lower()
+                if n == "level" or n == "lvl" then
+                    local ok, val = pcall(function() return tonumber(v.Value) end)
+                    if ok and val then return val end
+                end
+            end
+        end
+    end
+    return 1
 end
 
--- Tìm NPC Quest gần nhất trên đảo
+-- Tìm NPC quest: chỉ duyệt các container NPC, chỉ khớp keyword "Quest"
 local function KL_findQuestNPC(keywords)
-	local bestDist, bestNPC = math.huge, nil
-	refreshCharacter(); if not root then return nil end
-	for _, obj in ipairs(workspace:GetDescendants()) do
-		if obj:IsA("Model") or obj:IsA("NPC") then
-			local name = obj.Name
-			for _, kw in ipairs(keywords) do
-				if name:lower():find(kw:lower()) then
-					local objRoot = obj:FindFirstChild("HumanoidRootPart") or obj:FindFirstChildOfClass("Part")
-					if objRoot then
-						local dist = (root.Position - objRoot.Position).Magnitude
-						if dist < bestDist then bestDist=dist; bestNPC=obj end
-					end
-					break
-				end
-			end
-		end
-		-- Cũng tìm Part/Model có tên chứa keyword
-		if obj:IsA("BasePart") then
-			for _, kw in ipairs(keywords) do
-				if obj.Name:lower():find(kw:lower()) then
-					local dist=(root.Position-obj.Position).Magnitude
-					if dist<bestDist then bestDist=dist; bestNPC=obj end
-					break
-				end
-			end
-		end
-	end
-	return bestNPC
+    refreshCharacter(); if not root then return nil end
+
+    -- Ưu tiên container NPC nếu có
+    local containers = {
+        workspace:FindFirstChild("NPCs"),
+        workspace:FindFirstChild("Enemies"),
+        workspace:FindFirstChild("Characters"),
+    }
+    -- Fallback: duyệt workspace:GetChildren() thay vì GetDescendants()
+    local candidates = {}
+    for _, c in ipairs(containers) do
+        if c then
+            for _, child in ipairs(c:GetChildren()) do
+                table.insert(candidates, child)
+            end
+        end
+    end
+    if #candidates == 0 then
+        for _, child in ipairs(workspace:GetChildren()) do
+            table.insert(candidates, child)
+        end
+    end
+
+    local bestDist, bestNPC = math.huge, nil
+    for _, obj in ipairs(candidates) do
+        if obj:IsA("Model") then
+            local name = obj.Name:lower()
+            local match = false
+            for _, kw in ipairs(keywords) do
+                if name:find(kw:lower()) then match = true; break end
+            end
+            if match then
+                local objRoot = obj:FindFirstChild("HumanoidRootPart")
+                    or obj:FindFirstChildOfClass("BasePart")
+                if objRoot then
+                    local dist = (root.Position - objRoot.Position).Magnitude
+                    if dist < bestDist then
+                        bestDist = dist; bestNPC = obj
+                    end
+                end
+            end
+        end
+    end
+    return bestNPC
 end
 
--- Tìm quái phù hợp gần nhất (không phải player, không phải local char)
+-- Tìm quái gần nhất
 local function KL_findNearestMob(keywords, maxDist)
-	maxDist = maxDist or 400
-	local bestDist, bestMob = maxDist, nil
-	refreshCharacter(); if not root then return nil end
-	for _, obj in ipairs(workspace:GetDescendants()) do
-		if obj:IsA("Model") and obj ~= character then
-			local hum = obj:FindFirstChildOfClass("Humanoid")
-			local mobRoot = obj:FindFirstChild("HumanoidRootPart")
-			if hum and mobRoot and hum.Health > 0 and not Players:GetPlayerFromCharacter(obj) then
-				local name = obj.Name:lower()
-				local match = false
-				if keywords then
-					for _, kw in ipairs(keywords) do if name:find(kw:lower()) then match=true; break end end
-				else match=true end
-				if match then
-					local dist=(root.Position-mobRoot.Position).Magnitude
-					if dist<bestDist then bestDist=dist; bestMob=obj end
-				end
-			end
-		end
-	end
-	return bestMob
+    maxDist = maxDist or 400
+    local bestDist, bestMob = maxDist, nil
+    refreshCharacter(); if not root then return nil end
+    for _, obj in ipairs(workspace:GetDescendants()) do
+        if obj:IsA("Model") and obj ~= character then
+            local hum = obj:FindFirstChildOfClass("Humanoid")
+            local mobRoot = obj:FindFirstChild("HumanoidRootPart")
+            if hum and mobRoot and hum.Health > 0
+                and not Players:GetPlayerFromCharacter(obj) then
+                local name = obj.Name:lower()
+                local match = false
+                if keywords then
+                    for _, kw in ipairs(keywords) do
+                        if name:find(kw:lower()) then match = true; break end
+                    end
+                else
+                    match = true
+                end
+                if match then
+                    local dist = (root.Position - mobRoot.Position).Magnitude
+                    if dist < bestDist then
+                        bestDist = dist; bestMob = obj
+                    end
+                end
+            end
+        end
+    end
+    return bestMob
 end
 
--- Tìm TẤT CẢ quái trong vùng (để gom)
+-- Lấy tất cả quái trong vùng
 local function KL_getMobsInRange(keywords, range)
-	range = range or 200
-	local mobs = {}
-	refreshCharacter(); if not root then return mobs end
-	for _, obj in ipairs(workspace:GetDescendants()) do
-		if obj:IsA("Model") and obj ~= character then
-			local hum=obj:FindFirstChildOfClass("Humanoid"); local mobRoot=obj:FindFirstChild("HumanoidRootPart")
-			if hum and mobRoot and hum.Health>0 and not Players:GetPlayerFromCharacter(obj) then
-				local name=obj.Name:lower(); local match=false
-				if keywords then for _,kw in ipairs(keywords) do if name:find(kw:lower()) then match=true; break end end else match=true end
-				if match then
-					local dist=(root.Position-mobRoot.Position).Magnitude
-					if dist<=range then table.insert(mobs,{mob=obj,root=mobRoot,dist=dist}) end
-				end
-			end
-		end
-	end
-	table.sort(mobs,function(a,b) return a.dist<b.dist end)
-	return mobs
+    range = range or 200
+    local mobs = {}
+    refreshCharacter(); if not root then return mobs end
+    for _, obj in ipairs(workspace:GetDescendants()) do
+        if obj:IsA("Model") and obj ~= character then
+            local hum = obj:FindFirstChildOfClass("Humanoid")
+            local mobRoot = obj:FindFirstChild("HumanoidRootPart")
+            if hum and mobRoot and hum.Health > 0
+                and not Players:GetPlayerFromCharacter(obj) then
+                local name = obj.Name:lower()
+                local match = false
+                if keywords then
+                    for _, kw in ipairs(keywords) do
+                        if name:find(kw:lower()) then match = true; break end
+                    end
+                else
+                    match = true
+                end
+                if match then
+                    local dist = (root.Position - mobRoot.Position).Magnitude
+                    if dist <= range then
+                        table.insert(mobs, {mob = obj, root = mobRoot, dist = dist})
+                    end
+                end
+            end
+        end
+    end
+    table.sort(mobs, function(a, b) return a.dist < b.dist end)
+    return mobs
 end
 
--- Teleport đến vị trí (nhẹ nhàng bằng BV, an toàn)
 local function KL_tpTo(targetPos, heightOffset)
-	refreshCharacter(); if not root then return end
-	heightOffset = heightOffset or 0
-	root.CFrame = CFrame.new(targetPos + Vector3.new(0, heightOffset, 0))
-	task.wait(0.1)
+    refreshCharacter(); if not root then return end
+    heightOffset = heightOffset or 0
+    root.CFrame = CFrame.new(targetPos + Vector3.new(0, heightOffset, 0))
+    task.wait(0.1)
 end
 
--- Bay đến mục tiêu ở độ cao cho trước
 local function KL_flyToPos(targetPos, height, speed)
-	refreshCharacter(); if not root then return end
-	height = height or KLState.flyHeight; speed = speed or 80
-	local startPos = root.Position
-	local targetWithHeight = Vector3.new(targetPos.X, startPos.Y + height, targetPos.Z)
-	-- TP nhanh thay vì loop fly để tiết kiệm
-	root.CFrame = CFrame.new(targetWithHeight)
-	task.wait(0.05)
-	root.CFrame = CFrame.new(targetPos.X, targetPos.Y + height, targetPos.Z)
-	task.wait(0.05)
+    refreshCharacter(); if not root then return end
+    height = height or KLState.flyHeight
+    speed = speed or 80
+    local startPos = root.Position
+    local targetWithHeight = Vector3.new(targetPos.X, startPos.Y + height, targetPos.Z)
+    root.CFrame = CFrame.new(targetWithHeight)
+    task.wait(0.05)
+    root.CFrame = CFrame.new(targetPos.X, targetPos.Y + height, targetPos.Z)
+    task.wait(0.05)
 end
 
--- Kích hoạt kỹ năng được chọn
 local function KL_useSkills()
-	local keys = {
-		Z = Enum.KeyCode.Z, X = Enum.KeyCode.X, C = Enum.KeyCode.C,
-		V = Enum.KeyCode.V, E = Enum.KeyCode.E
-	}
-	for skillKey, enabled in pairs(KLState.skills) do
-		if enabled then
-			local kc = keys[skillKey]
-			if kc then
-				pcall(function()
-					-- Simulate keypress thông qua VirtualInputManager nếu có, hoặc dùng keypress
-					if keypress then keypress(kc.Value) task.wait(0.08) keyrelease(kc.Value)
-					elseif UserInputService.InputBegan then
-						-- fallback: sử dụng FireServer nếu game detect
-						local fis = game:GetService("VirtualInputManager")
-						if fis then fis:SendKeyEvent(true, kc, false, game) task.wait(0.05) fis:SendKeyEvent(false, kc, false, game) end
-					end
-				end)
-				task.wait(0.3)
-			end
-		end
-	end
+    local keys = {
+        Z = Enum.KeyCode.Z, X = Enum.KeyCode.X, C = Enum.KeyCode.C,
+        V = Enum.KeyCode.V, E = Enum.KeyCode.E
+    }
+    for skillKey, enabled in pairs(KLState.skills) do
+        if enabled then
+            local kc = keys[skillKey]
+            if kc then
+                pcall(function()
+                    if keypress then
+                        keypress(kc.Value)
+                        task.wait(0.08)
+                        keyrelease(kc.Value)
+                    else
+                        local fis = game:GetService("VirtualInputManager")
+                        if fis then
+                            fis:SendKeyEvent(true, kc, false, game)
+                            task.wait(0.05)
+                            fis:SendKeyEvent(false, kc, false, game)
+                        end
+                    end
+                end)
+                task.wait(0.3)
+            end
+        end
+    end
 end
 
--- Tấn công quái bằng click (simulate left click vào quái)
 local function KL_attackMob(mobModel)
-	if not mobModel then return end
-	local mobRoot = mobModel:FindFirstChild("HumanoidRootPart"); if not mobRoot then return end
-	refreshCharacter(); if not root then return end
-	-- Teleport sát quái (trong tầm đánh)
-	local attackRange = KLState.weaponType == "Trái" and 30 or (KLState.weaponType == "Kiếm" and 12 or 8)
-	local dir = (mobRoot.Position - root.Position)
-	if dir.Magnitude > attackRange then
-		local targetPos = mobRoot.Position - dir.Unit * (attackRange - 2)
-		root.CFrame = CFrame.new(targetPos.X, targetPos.Y, targetPos.Z)
-		task.wait(0.05)
-	end
-	-- Face the mob
-	root.CFrame = CFrame.lookAt(root.Position, Vector3.new(mobRoot.Position.X, root.Position.Y, mobRoot.Position.Z))
-	-- Click attack
-	pcall(function()
-		if click then click(mobRoot) end
-	end)
-	pcall(function()
-		local cam = workspace.CurrentCamera
-		if cam then
-			local screenPos, onScreen = cam:WorldToScreenPoint(mobRoot.Position)
-			if onScreen then
-				local vims = game:GetService("VirtualInputManager")
-				if vims then
-					vims:SendMouseButtonEvent(screenPos.X, screenPos.Y, 0, true, game, 0)
-					task.wait(0.05)
-					vims:SendMouseButtonEvent(screenPos.X, screenPos.Y, 0, false, game, 0)
-				end
-			end
-		end
-	end)
-	-- Skills
-	KL_useSkills()
+    if not mobModel then return end
+    local mobRoot = mobModel:FindFirstChild("HumanoidRootPart")
+    if not mobRoot then return end
+    refreshCharacter(); if not root then return end
+
+    local attackRange = KLState.weaponType == "Trái" and 30
+        or (KLState.weaponType == "Kiếm" and 12 or 8)
+    local dir = (mobRoot.Position - root.Position)
+    if dir.Magnitude > attackRange then
+        local targetPos = mobRoot.Position - dir.Unit * (attackRange - 2)
+        root.CFrame = CFrame.new(targetPos.X, targetPos.Y, targetPos.Z)
+        task.wait(0.05)
+    end
+    root.CFrame = CFrame.lookAt(
+        root.Position,
+        Vector3.new(mobRoot.Position.X, root.Position.Y, mobRoot.Position.Z)
+    )
+
+    local hum = mobModel:FindFirstChildOfClass("Humanoid")
+    local oldHealth = hum and hum.Health or 0
+
+    pcall(function() if click then click(mobRoot) end end)
+
+    pcall(function()
+        local cam = workspace.CurrentCamera
+        if cam then
+            local screenPos, onScreen = cam:WorldToScreenPoint(mobRoot.Position)
+            if onScreen then
+                local vims = game:GetService("VirtualInputManager")
+                if vims then
+                    vims:SendMouseButtonEvent(screenPos.X, screenPos.Y, 0, true, game, 0)
+                    task.wait(0.05)
+                    vims:SendMouseButtonEvent(screenPos.X, screenPos.Y, 0, false, game, 0)
+                end
+            end
+        end
+    end)
+
+    KL_useSkills()
+
+    -- Nếu mob không mất máu, thử click lại một lần nữa
+    task.wait(0.25)
+    if hum and hum.Health == oldHealth then
+        pcall(function()
+            local cam = workspace.CurrentCamera
+            if cam then
+                local screenPos = cam:WorldToScreenPoint(mobRoot.Position)
+                local vims = game:GetService("VirtualInputManager")
+                if vims then
+                    vims:SendMouseButtonEvent(screenPos.X, screenPos.Y, 0, true, game, 0)
+                    task.wait(0.05)
+                    vims:SendMouseButtonEvent(screenPos.X, screenPos.Y, 0, false, game, 0)
+                end
+            end
+        end)
+    end
 end
 
--- Nhận quest từ NPC (interact)
 local function KL_acceptQuest(npcModel)
-	if not npcModel then return false end
-	local npcRoot = npcModel:FindFirstChild("HumanoidRootPart") or npcModel:FindFirstChildOfClass("BasePart")
-	if not npcRoot then return false end
-	refreshCharacter(); if not root then return false end
-	-- TP đến NPC
-	root.CFrame = CFrame.new(npcRoot.Position + Vector3.new(0,3,0))
-	task.wait(0.3)
-	root.CFrame = CFrame.lookAt(root.Position, Vector3.new(npcRoot.Position.X, root.Position.Y, npcRoot.Position.Z))
-	-- Thử fire RemoteEvent / ProximityPrompt
-	local accepted = false
-	-- Cách 1: ProximityPrompt
-	for _, desc in ipairs(npcModel:GetDescendants()) do
-		if desc:IsA("ProximityPrompt") then
-			pcall(function()
-				fireproximityprompt(desc)
-				accepted = true
-			end)
-			if accepted then task.wait(0.4); break end
-		end
-	end
-	-- Cách 2: ClickDetector
-	if not accepted then
-		for _, desc in ipairs(npcModel:GetDescendants()) do
-			if desc:IsA("ClickDetector") then
-				pcall(function() fireclickdetector(desc); accepted=true end)
-				if accepted then task.wait(0.4); break end
-			end
-		end
-	end
-	-- Cách 3: Tìm RemoteEvent "AcceptQuest" / "Quest" / "Talk"
-	if not accepted then
-		local rs = game:GetService("ReplicatedStorage")
-		for _, obj in ipairs(rs:GetDescendants()) do
-			if obj:IsA("RemoteEvent") then
-				local n = obj.Name:lower()
-				if n:find("quest") or n:find("accept") or n:find("talk") or n:find("npc") then
-					pcall(function() obj:FireServer(npcModel); accepted=true end)
-					if accepted then task.wait(0.4); break end
-				end
-			end
-		end
-	end
-	task.wait(0.2)
-	return accepted
+    if not npcModel then return false end
+    local npcRoot = npcModel:FindFirstChild("HumanoidRootPart")
+        or npcModel:FindFirstChildOfClass("BasePart")
+    if not npcRoot then return false end
+    refreshCharacter(); if not root then return false end
+
+    root.CFrame = CFrame.new(npcRoot.Position + Vector3.new(0, 3, 0))
+    task.wait(0.3)
+    root.CFrame = CFrame.lookAt(
+        root.Position,
+        Vector3.new(npcRoot.Position.X, root.Position.Y, npcRoot.Position.Z)
+    )
+
+    local accepted = false
+    for _, desc in ipairs(npcModel:GetDescendants()) do
+        if desc:IsA("ProximityPrompt") then
+            pcall(function()
+                fireproximityprompt(desc)
+                accepted = true
+            end)
+            if accepted then task.wait(0.4); break end
+        end
+    end
+    if not accepted then
+        for _, desc in ipairs(npcModel:GetDescendants()) do
+            if desc:IsA("ClickDetector") then
+                pcall(function() fireclickdetector(desc); accepted = true end)
+                if accepted then task.wait(0.4); break end
+            end
+        end
+    end
+    if not accepted then
+        local rs = game:GetService("ReplicatedStorage")
+        for _, obj in ipairs(rs:GetDescendants()) do
+            if obj:IsA("RemoteEvent") then
+                local n = obj.Name:lower()
+                if n:find("quest") or n:find("accept") or n:find("talk") or n:find("npc") then
+                    pcall(function() obj:FireServer(npcModel); accepted = true end)
+                    if accepted then task.wait(0.4); break end
+                end
+            end
+        end
+    end
+    task.wait(0.2)
+    return accepted
 end
 
--- Boss dodge: juke boss attack bằng cách tele sang bên
 local function KL_doBossDodge(bossModel)
-	if not bossModel or not KLState.bossAvoid then return end
-	local bossRoot = bossModel:FindFirstChild("HumanoidRootPart"); if not bossRoot then return end
-	refreshCharacter(); if not root then return end
-	local perpDir = CFrame.new(root.Position, bossRoot.Position).RightVector
-	local dodgePos = root.Position + perpDir * math.random(10,20) + Vector3.new(0, KLState.flyHeight, 0)
-	root.CFrame = CFrame.new(dodgePos)
-	task.wait(0.15)
+    if not bossModel or not KLState.bossAvoid then return end
+    local bossRoot = bossModel:FindFirstChild("HumanoidRootPart")
+    if not bossRoot then return end
+    refreshCharacter(); if not root then return end
+    local perpDir = CFrame.new(root.Position, bossRoot.Position).RightVector
+    local dodgePos = root.Position + perpDir * math.random(10, 20)
+        + Vector3.new(0, KLState.flyHeight, 0)
+    root.CFrame = CFrame.new(dodgePos)
+    task.wait(0.15)
 end
 
--- Cập nhật label trạng thái
 local function KL_setStatus(text)
-	if KLState.statusLabel then
-		KLState.statusLabel.Text = "⚔ " .. text
-	end
+    if KLState.statusLabel then
+        KLState.statusLabel.Text = "⚔ " .. text
+    end
 end
 
--- Loop farm chính
+-- Fallback: chuyển sang entry khác có mob keyword không rỗng
+local function KL_findFallbackIsland(currentLvl)
+    local best, bestDiff = nil, math.huge
+    for _, entry in ipairs(KL_ISLANDS) do
+        if entry[6] and #entry[5] > 0 then
+            local mid = (entry[1] + entry[2]) / 2
+            local diff = math.abs(mid - currentLvl)
+            if diff < bestDiff then
+                bestDiff = diff; best = entry
+            end
+        end
+    end
+    return best
+end
+
+-- =========================================================
+-- FARM LOOP
+-- =========================================================
 local function KL_farmLoop()
-	while KLState.active do
-		refreshCharacter()
-		if not humanoid or not root or humanoid.Health <= 0 then task.wait(0.5); continue end
+    while KLState.active do
+        refreshCharacter()
+        if not humanoid or not root or humanoid.Health <= 0 then
+            task.wait(0.5); continue
+        end
 
-		local lvl = KL_getPlayerLevel()
-		if lvl >= 5450 then
-			KL_setStatus("Đã đạt MAX LV 5450! 🎉")
-			showNotice("Đã đạt MAX LV 5450!", true)
-			KLState.active = false; break
-		end
+        local lvl = KL_getPlayerLevel()
+        if lvl >= 5450 then
+            KL_setStatus("Đã đạt MAX LV 5450! 🎉")
+            showNotice("Đã đạt MAX LV 5450!", true)
+            KLState.active = false; break
+        end
 
-		local island = KL_getIslandForLevel(lvl)
-		local islandName  = island[3]
-		local questKWs    = island[4]
-		local mobKWs      = island[5]
+        local island = KL_getIslandForLevel(lvl)
+        local islandName  = island[3]
+        local questKWs    = island[4]
+        local mobKWs      = island[5]
+        local hasMob      = island[6]
 
-		KL_setStatus("LV "..lvl.." | "..islandName)
+        KL_setStatus("LV " .. lvl .. " | " .. islandName)
 
-		-- Bước 1: Tìm và nhận quest từ NPC
-		local questNPC = KL_findQuestNPC(questKWs)
-		if questNPC then
-			KL_setStatus("Đến NPC Quest: "..islandName)
-			local npcRoot = questNPC:FindFirstChild("HumanoidRootPart") or questNPC:FindFirstChildOfClass("BasePart")
-			if npcRoot then KL_flyToPos(npcRoot.Position, KLState.flyHeight) end
-			KL_acceptQuest(questNPC)
-			task.wait(0.5)
-		end
+        -- Bước 1: Nhận quest
+        local questNPC = KL_findQuestNPC(questKWs)
+        if questNPC then
+            KL_setStatus("Đến NPC Quest: " .. islandName)
+            local npcRoot = questNPC:FindFirstChild("HumanoidRootPart")
+                or questNPC:FindFirstChildOfClass("BasePart")
+            if npcRoot then KL_flyToPos(npcRoot.Position, KLState.flyHeight) end
+            KL_acceptQuest(questNPC)
+            task.wait(0.5)
+        end
 
-		-- Bước 2: Farm quái (gom nhóm rồi đánh)
-		local farmedCount = 0
-		local maxFarmPerCycle = 25 -- đánh ~25 quái rồi quay lại nhận quest
+        -- Bước 2: Farm quái
+        local farmedCount = 0
+        local maxFarmPerCycle = 25
+        local noMobAttempts = 0
 
-		while KLState.active and farmedCount < maxFarmPerCycle do
-			refreshCharacter()
-			if not root or not humanoid or humanoid.Health <= 0 then task.wait(0.3); break end
+        while KLState.active and farmedCount < maxFarmPerCycle do
+            refreshCharacter()
+            if not root or not humanoid or humanoid.Health <= 0 then
+                task.wait(0.3); break
+            end
 
-			-- Lấy danh sách quái trong vùng
-			local mobList = KL_getMobsInRange(mobKWs, 300)
+            local mobList = KL_getMobsInRange(mobKWs, 300)
 
-			if #mobList == 0 then
-				-- Không có quái gần, tìm xa hơn
-				local singleMob = KL_findNearestMob(mobKWs, 800)
-				if singleMob then
-					local singleRoot = singleMob:FindFirstChild("HumanoidRootPart")
-					if singleRoot then KL_flyToPos(singleRoot.Position, KLState.flyHeight) end
-				else
-					-- Không có quái nào, chờ respawn
-					KL_setStatus("Chờ quái respawn...")
-					task.wait(2); break
-				end
-			else
-				-- Gom đến điểm trung tâm cụm quái
-				local centerX, centerZ, cnt = 0, 0, 0
-				local maxGather = math.min(#mobList, 8)
-				for i=1, maxGather do
-					centerX += mobList[i].root.Position.X
-					centerZ += mobList[i].root.Position.Z
-					cnt += 1
-				end
-				if cnt > 0 then
-					local centerY = mobList[1].root.Position.Y
-					local gatherPos = Vector3.new(centerX/cnt, centerY + KLState.flyHeight, centerZ/cnt)
-					-- Bay tới giữa nhóm quái
-					root.CFrame = CFrame.new(gatherPos)
-					task.wait(0.1)
-				end
+            if #mobList == 0 then
+                noMobAttempts = noMobAttempts + 1
+                if noMobAttempts >= 2 and hasMob then
+                    -- Fallback: chuyển sang đảo khác có mob
+                    local fallback = KL_findFallbackIsland(lvl)
+                    if fallback and fallback[3] ~= islandName then
+                        KL_setStatus("Chuyển đảo fallback: " .. fallback[3])
+                        local fbNPC = KL_findQuestNPC(fallback[4])
+                        if fbNPC then
+                            local fbRoot = fbNPC:FindFirstChild("HumanoidRootPart")
+                                or fbNPC:FindFirstChildOfClass("BasePart")
+                            if fbRoot then KL_flyToPos(fbRoot.Position, KLState.flyHeight) end
+                            KL_acceptQuest(fbNPC)
+                        end
+                        task.wait(0.5)
+                        break -- thoát vòng trong, quay lại vòng ngoài với island mới
+                    end
+                end
+                if not hasMob then
+                    KL_setStatus("Đảo không có mob thường. Chờ...")
+                    task.wait(2); break
+                end
+                KL_setStatus("Chờ quái respawn...")
+                task.wait(1.5); break
+            end
 
-				-- Đánh lần lượt
-				for i = 1, maxGather do
-					if not KLState.active then break end
-					refreshCharacter(); if not humanoid or humanoid.Health<=0 then break end
-					local mobData = mobList[i]
-					local mob = mobData.mob
-					local hum = mob:FindFirstChildOfClass("Humanoid")
-					if mob.Parent and hum and hum.Health > 0 then
-						-- Boss detection: HP cao hơn ngưỡng
-						local isBoss = hum.MaxHealth > 50000
-						if isBoss then
-							KL_setStatus("Boss detected! Dodge + attack...")
-							-- Tấn công boss
-							KL_attackMob(mob)
-							task.wait(0.3)
-							-- Dodge nếu cần
-							local dmg = hum.MaxHealth - hum.Health
-							if dmg > hum.MaxHealth * 0.3 then KL_doBossDodge(mob) end
-						else
-							KL_attackMob(mob)
-						end
-						farmedCount += 1
-						task.wait(0.18)
-					end
-				end
-			end
-			task.wait(0.1)
-		end
+            noMobAttempts = 0
 
-		task.wait(0.3)
-	end
-	KL_setStatus("Đã dừng farm.")
+            -- Gom đến trung tâm cụm quái
+            local centerX, centerZ, cnt = 0, 0, 0
+            local maxGather = math.min(#mobList, 8)
+            for i = 1, maxGather do
+                centerX += mobList[i].root.Position.X
+                centerZ += mobList[i].root.Position.Z
+                cnt += 1
+            end
+            if cnt > 0 then
+                local centerY = mobList[1].root.Position.Y
+                local gatherPos = Vector3.new(
+                    centerX / cnt, centerY + KLState.flyHeight, centerZ / cnt
+                )
+                root.CFrame = CFrame.new(gatherPos)
+                task.wait(0.1)
+            end
+
+            for i = 1, maxGather do
+                if not KLState.active then break end
+                refreshCharacter()
+                if not humanoid or humanoid.Health <= 0 then break end
+                local mob = mobList[i].mob
+                local hum = mob:FindFirstChildOfClass("Humanoid")
+                if mob.Parent and hum and hum.Health > 0 then
+                    local isBoss = hum.MaxHealth > 50000
+                    if isBoss then
+                        KL_setStatus("Boss detected! Dodge + attack...")
+                        KL_attackMob(mob)
+                        task.wait(0.3)
+                        local dmg = hum.MaxHealth - hum.Health
+                        if dmg > hum.MaxHealth * 0.3 then
+                            KL_doBossDodge(mob)
+                        end
+                    else
+                        KL_attackMob(mob)
+                    end
+                    farmedCount += 1
+                    task.wait(0.18)
+                end
+            end
+            task.wait(0.1)
+        end
+        task.wait(0.3)
+    end
+    KL_setStatus("Đã dừng farm.")
 end
 
 local function KL_startFarm()
-	if KLState.active then return end
-	KLState.active = true
-	showNotice("Auto Farm King Legacy đã bật!", true)
-	KLState.farmThread = task.spawn(KL_farmLoop)
+    if KLState.active then return end
+    KLState.active = true
+    showNotice("Auto Farm King Legacy đã bật!", true)
+    KLState.farmThread = task.spawn(KL_farmLoop)
 end
 
 local function KL_stopFarm()
-	KLState.active = false
-	if KLState.farmThread then pcall(function() task.cancel(KLState.farmThread) end); KLState.farmThread=nil end
-	showNotice("Auto Farm King Legacy đã tắt!", true)
-	KL_setStatus("Đã dừng.")
+    KLState.active = false
+    if KLState.farmThread then
+        pcall(function() task.cancel(KLState.farmThread) end)
+        KLState.farmThread = nil
+    end
+    showNotice("Auto Farm King Legacy đã tắt!", true)
+    KL_setStatus("Đã dừng.")
 end
 
 addCleanup(function() KL_stopFarm() end)
 
--- ---- Vũ khí dropdown ----
-createDropdown(KLPage, "Vũ khí farm", "Chọn loại vũ khí để farm quái.", {"Võ","Kiếm","Trái"}, 1, function(opt)
-	KLState.weaponType = opt; showNotice("Đã chọn vũ khí: "..opt, true)
-end, 2)
+-- =========================================================
+-- UI
+-- =========================================================
 
--- ---- Slider độ cao bay ----
-createSlider(KLPage, "Độ cao bay khi farm", "Kéo để chỉnh độ cao từ mặt đất (1-400 studs).", 1, 400, KLState.flyHeight, function(value)
-	KLState.flyHeight = value
-end, 3)
+createDropdown(KLPage, "Vũ khí farm",
+    "Chọn loại vũ khí để farm quái.",
+    {"Võ", "Kiếm", "Trái"}, 1,
+    function(opt)
+        KLState.weaponType = opt
+        showNotice("Đã chọn vũ khí: " .. opt, true)
+    end, 2)
 
--- ---- Checkbox kỹ năng ----
-local klSkillGroup = createCheckboxGroup(KLPage, "Kỹ năng sử dụng khi farm", {"Z","X","C","V","E"}, function(states)
-	for k, v in pairs(states) do KLState.skills[k] = v end
-end, 4)
+createSlider(KLPage, "Độ cao bay khi farm",
+    "Kéo để chỉnh độ cao từ mặt đất (1-400 studs).",
+    1, 400, KLState.flyHeight,
+    function(value) KLState.flyHeight = value end, 3)
 
--- ---- Toggle né chiêu boss ----
-createToggle(KLPage, "Tự động né chiêu Boss", "Dịch chuyển tránh khi boss dùng chiêu lớn.", true, function(value)
-	KLState.bossAvoid = value
-end, 5)
+local klSkillGroup = createCheckboxGroup(KLPage, "Kỹ năng sử dụng khi farm",
+    {"Z", "X", "C", "V", "E"},
+    function(states)
+        for k, v in pairs(states) do KLState.skills[k] = v end
+    end, 4)
 
--- ---- Nút Auto Farm ----
-local klFarmRow = Instance.new("Frame"); klFarmRow.LayoutOrder = 6; klFarmRow.Size = UDim2.new(1,0,0,70)
-klFarmRow.BackgroundColor3 = Color3.fromRGB(8,29,58); klFarmRow.BackgroundTransparency = 0.1
-klFarmRow.BorderSizePixel = 0; klFarmRow.Parent = KLPage; addCorner(klFarmRow,10)
-addStroke(klFarmRow, Color3.fromRGB(0,200,80), 0.4, 2)
+createToggle(KLPage, "Tự động né chiêu Boss",
+    "Dịch chuyển tránh khi boss dùng chiêu lớn.",
+    true,
+    function(value) KLState.bossAvoid = value end, 5)
+
+-- Khung nút Auto Farm
+local klFarmRow = Instance.new("Frame")
+klFarmRow.LayoutOrder = 6
+klFarmRow.Size = UDim2.new(1, 0, 0, 70)
+klFarmRow.BackgroundColor3 = Color3.fromRGB(8, 29, 58)
+klFarmRow.BackgroundTransparency = 0.1
+klFarmRow.BorderSizePixel = 0
+klFarmRow.Parent = KLPage
+addCorner(klFarmRow, 10)
+addStroke(klFarmRow, Color3.fromRGB(0, 200, 80), 0.4, 2)
 
 local klFarmGrad = Instance.new("UIGradient")
-klFarmGrad.Color = ColorSequence.new({ColorSequenceKeypoint.new(0,Color3.fromRGB(5,60,30)),ColorSequenceKeypoint.new(1,Color3.fromRGB(10,40,20))})
-klFarmGrad.Rotation = 90; klFarmGrad.Parent = klFarmRow
+klFarmGrad.Color = ColorSequence.new({
+    ColorSequenceKeypoint.new(0, Color3.fromRGB(5, 60, 30)),
+    ColorSequenceKeypoint.new(1, Color3.fromRGB(10, 40, 20))
+})
+klFarmGrad.Rotation = 90
+klFarmGrad.Parent = klFarmRow
 
-local klFarmTitle = addText(klFarmRow, "⚔ Tự động cày level 1 - 5450", 13, Enum.Font.GothamBold, GREEN)
-klFarmTitle.Position = UDim2.fromOffset(12,6); klFarmTitle.Size = UDim2.new(1,-130,0,20)
+local klFarmTitle = addText(klFarmRow, "⚔ Tự động cày level 1 - 5450",
+    13, Enum.Font.GothamBold, GREEN)
+klFarmTitle.Position = UDim2.fromOffset(12, 6)
+klFarmTitle.Size = UDim2.new(1, -130, 0, 20)
 
--- Status label
-local klStatusLabel = addText(klFarmRow, "⚔ Chưa bắt đầu", 9, Enum.Font.Gotham, MUTED)
-klStatusLabel.Position = UDim2.fromOffset(12,26); klStatusLabel.Size = UDim2.new(1,-130,0,16)
+local klStatusLabel = addText(klFarmRow, "⚔ Chưa bắt đầu",
+    9, Enum.Font.Gotham, MUTED)
+klStatusLabel.Position = UDim2.fromOffset(12, 26)
+klStatusLabel.Size = UDim2.new(1, -130, 0, 16)
 klStatusLabel.TextWrapped = true
 KLState.statusLabel = klStatusLabel
 
-local klFarmBtn = Instance.new("TextButton"); klFarmBtn.AnchorPoint = Vector2.new(1,0.5)
-klFarmBtn.Position = UDim2.new(1,-10,0.5,0); klFarmBtn.Size = UDim2.fromOffset(100,38)
-klFarmBtn.BackgroundColor3 = Color3.fromRGB(20,160,70); klFarmBtn.BorderSizePixel = 0
-klFarmBtn.Text = "BẮT ĐẦU FARM"; klFarmBtn.TextSize = 10; klFarmBtn.Font = Enum.Font.GothamBold
-klFarmBtn.TextColor3 = WHITE; klFarmBtn.AutoButtonColor = false; klFarmBtn.Parent = klFarmRow; addCorner(klFarmBtn,8)
+local klFarmBtn = Instance.new("TextButton")
+klFarmBtn.AnchorPoint = Vector2.new(1, 0.5)
+klFarmBtn.Position = UDim2.new(1, -10, 0.5, 0)
+klFarmBtn.Size = UDim2.fromOffset(100, 38)
+klFarmBtn.BackgroundColor3 = Color3.fromRGB(20, 160, 70)
+klFarmBtn.BorderSizePixel = 0
+klFarmBtn.Text = "BẮT ĐẦU FARM"
+klFarmBtn.TextSize = 10
+klFarmBtn.Font = Enum.Font.GothamBold
+klFarmBtn.TextColor3 = WHITE
+klFarmBtn.AutoButtonColor = false
+klFarmBtn.Parent = klFarmRow
+addCorner(klFarmBtn, 8)
 addStroke(klFarmBtn, GREEN, 0.3, 2)
 
 local klFarmActive = false
 klFarmBtn.MouseEnter:Connect(function()
-	tween(klFarmBtn,0.12,{BackgroundColor3=klFarmActive and Color3.fromRGB(180,40,40) or Color3.fromRGB(30,200,90)})
+    tween(klFarmBtn, 0.12, {
+        BackgroundColor3 = klFarmActive
+            and Color3.fromRGB(180, 40, 40)
+            or Color3.fromRGB(30, 200, 90)
+    })
 end)
 klFarmBtn.MouseLeave:Connect(function()
-	tween(klFarmBtn,0.12,{BackgroundColor3=klFarmActive and Color3.fromRGB(160,30,30) or Color3.fromRGB(20,160,70)})
+    tween(klFarmBtn, 0.12, {
+        BackgroundColor3 = klFarmActive
+            and Color3.fromRGB(160, 30, 30)
+            or Color3.fromRGB(20, 160, 70)
+    })
 end)
 klFarmBtn.Activated:Connect(function()
-	klFarmActive = not klFarmActive
-	if klFarmActive then
-		klFarmBtn.Text = "ĐANG FARM\n[BẤM ĐỂ DỪNG]"; klFarmBtn.BackgroundColor3=Color3.fromRGB(160,30,30)
-		addStroke(klFarmBtn, RED, 0.3, 2)
-		tween(klFarmBtn,0.1,{Size=UDim2.fromOffset(96,36)})
-		task.delay(0.1,function() if klFarmBtn.Parent then tween(klFarmBtn,0.12,{Size=UDim2.fromOffset(100,38)}) end end)
-		KL_startFarm()
-	else
-		klFarmBtn.Text = "BẮT ĐẦU FARM"; klFarmBtn.BackgroundColor3=Color3.fromRGB(20,160,70)
-		addStroke(klFarmBtn, GREEN, 0.3, 2)
-		KL_stopFarm()
-	end
+    klFarmActive = not klFarmActive
+    if klFarmActive then
+        klFarmBtn.Text = "ĐANG FARM\n[BẤM ĐỂ DỪNG]"
+        klFarmBtn.BackgroundColor3 = Color3.fromRGB(160, 30, 30)
+        addStroke(klFarmBtn, RED, 0.3, 2)
+        tween(klFarmBtn, 0.1, {Size = UDim2.fromOffset(96, 36)})
+        task.delay(0.1, function()
+            if klFarmBtn.Parent then
+                tween(klFarmBtn, 0.12, {Size = UDim2.fromOffset(100, 38)})
+            end
+        end)
+        KL_startFarm()
+    else
+        klFarmBtn.Text = "BẮT ĐẦU FARM"
+        klFarmBtn.BackgroundColor3 = Color3.fromRGB(20, 160, 70)
+        addStroke(klFarmBtn, GREEN, 0.3, 2)
+        KL_stopFarm()
+    end
 end)
 
 -- =========================================================
