@@ -3,7 +3,7 @@
 -- - Cải thiện nhận diện NPC (thêm delay sau khi Humanoid được thêm)
 -- - Bỏ các dấu phân cách dạng ===== trong code
 local SCRIPT_BUILD = "2026-09-15-#25"
-local AUTORUN_URL = "https://raw.githubusercontent.com/thomaderobloxtools/script-only-use/main/tho.lua"
+local AUTORUN_URL = "https://raw.githubusercontent.com/thodev212/thohub/main/script.lua"
 
 repeat task.wait() until game:IsLoaded()
 
