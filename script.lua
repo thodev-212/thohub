@@ -1,8 +1,9 @@
--- [ThoScript] BUILD: 2026-09-15 #26
--- - Thêm tab King Legacy: Auto Farm 1-5450, chọn vũ khí, kỹ năng, độ cao bay
--- - Fix "Xem FPS" không hiển thị (lỗi closure capture)
--- - Cải thiện nhận diện NPC (thêm delay sau khi Humanoid được thêm)
-local SCRIPT_BUILD = "2026-09-15-#26"
+-- [ThoScript] BUILD: 2026-11-29 #27
+-- - Đổi tab "Player" thành "Bản thân", thêm tab "Người chơi" mới
+-- - Tab Người chơi: danh sách player, đến/theo player, theo dõi camera, khóa mục tiêu
+-- - Tab Visual: thêm nút "Xóa sương mù"
+-- - Nâng cấp "Giảm lag": xóa texture, người chơi màu xám, giảm hiệu ứng chiêu
+local SCRIPT_BUILD = "2026-11-29-#27"
 local AUTORUN_URL = "https://raw.githubusercontent.com/thodev-212/thohub/main/script.lua"
 
 repeat task.wait() until game:IsLoaded()
@@ -158,7 +159,7 @@ Content.BackgroundTransparency = 1; Content.ClipsDescendants = true; Content.Par
 
 local TabFrames, TabButtons, currentTab = {}, {}, "Player"
 
-local function createTab(name, order)
+local function createTab(name, order, displayLabel)
 	local button = Instance.new("TextButton"); button.LayoutOrder = order
 	button.Size = UDim2.new(1, 0, 0, 34); button.BackgroundColor3 = Color3.fromRGB(11, 39, 76)
 	button.BackgroundTransparency = 0.35; button.BorderSizePixel = 0; button.Text = ""
@@ -167,7 +168,7 @@ local function createTab(name, order)
 	accent.Size = UDim2.fromOffset(3, 22); accent.BackgroundColor3 = BLUE_5
 	accent.BackgroundTransparency = name == "Player" and 0 or 1; accent.BorderSizePixel = 0
 	accent.Active = false; accent.Parent = button; addCorner(accent, 4)
-	local label = addText(button, name, 12, Enum.Font.GothamSemibold, name == "Player" and WHITE or MUTED)
+	local label = addText(button, displayLabel or name, 12, Enum.Font.GothamSemibold, name == "Player" and WHITE or MUTED)
 	label.Position = UDim2.fromOffset(12, 0); label.Size = UDim2.new(1, -16, 1, 0)
 	button.MouseEnter:Connect(function()
 		if currentTab ~= name then tween(button, 0.12, {BackgroundTransparency=0.12}); tween(label, 0.12, {TextColor3=WHITE}) end
@@ -205,12 +206,13 @@ local function createPage(name)
 	TabFrames[name] = page; return page
 end
 
-createTab("Player", 2); createTab("ESP", 3); createTab("Visual", 4)
-createTab("Server", 5); createTab("Settings", 6); createTab("King Legacy", 7)
+createTab("Player", 2, "Bản thân"); createTab("Players", 3, "Người chơi"); createTab("ESP", 4); createTab("Visual", 5)
+createTab("Server", 6); createTab("Settings", 7); createTab("King Legacy", 8)
 
-local PlayerPage = createPage("Player"); local ESPPage = createPage("ESP")
-local VisualPage = createPage("Visual"); local ServerPage = createPage("Server")
-local SettingsPage = createPage("Settings"); local KLPage = createPage("King Legacy")
+local PlayerPage = createPage("Player"); local PlayersPage = createPage("Players")
+local ESPPage = createPage("ESP"); local VisualPage = createPage("Visual")
+local ServerPage = createPage("Server"); local SettingsPage = createPage("Settings")
+local KLPage = createPage("King Legacy")
 
 local NOTICE_Z = 999999
 local function showNotice(text, success)
@@ -825,6 +827,300 @@ createButton(PlayerPage,"Dịch chuyển về điểm hồi sinh","Teleport nhâ
 	else root.CFrame=CFrame.new(0,50,0); showNotice("Không tìm thấy spawn, dùng mặc định.", true) end
 end,28)
 
+-- ===== NGƯỜI CHƠI =====
+createSection(PlayersPage,"Người chơi",1)
+
+local PF={follow=false,spectate=false,aimAuto=false,aimLock=false,selected=nil,mode="Dịch chuyển",
+	povValue=45,povSize=253,followConn=nil,spectateConn=nil,aimTarget=nil,aimSwitchAt=0,
+	aimBind="ThoAimStep",povFrame=nil}
+
+function PF.updatePovSize()
+	PF.povSize=math.floor(50+PF.povValue*4.5+0.5)
+	if PF.povFrame then PF.povFrame.Size=UDim2.fromOffset(PF.povSize,PF.povSize) end
+end
+
+PF.povFrame=Instance.new("Frame")
+PF.povFrame.AnchorPoint=Vector2.new(0.5,0.5); PF.povFrame.Position=UDim2.fromScale(0.5,0.5)
+PF.povFrame.BackgroundTransparency=1; PF.povFrame.BorderSizePixel=0
+PF.povFrame.ZIndex=45000
+PF.povFrame.Visible=false; PF.povFrame.Parent=ScreenGui
+do
+	local corner=Instance.new("UICorner"); corner.CornerRadius=UDim.new(1,0); corner.Parent=PF.povFrame
+	local stroke=Instance.new("UIStroke"); stroke.Color=Color3.fromRGB(255,255,255)
+	stroke.Transparency=0.3; stroke.Thickness=1.5; stroke.Parent=PF.povFrame
+end
+
+function PF.createListSelector(parent,title,desc,order)
+	local row=Instance.new("Frame"); row.LayoutOrder=order; row.Size=UDim2.new(1,0,0,56)
+	row.BackgroundColor3=Color3.fromRGB(8,29,58); row.BackgroundTransparency=0.2
+	row.BorderSizePixel=0; row.Parent=parent; addCorner(row,8)
+	addStroke(row,Color3.fromRGB(31,84,140),0.68,1)
+	local titleLabel=addText(row,title,12,Enum.Font.GothamSemibold,WHITE)
+	titleLabel.Position=UDim2.fromOffset(12,6); titleLabel.Size=UDim2.new(1,-170,0,18)
+	local descLabel=addText(row,desc,9,Enum.Font.Gotham,MUTED)
+	descLabel.Position=UDim2.fromOffset(12,25); descLabel.Size=UDim2.new(1,-170,0,22)
+	descLabel.TextWrapped=true; descLabel.TextYAlignment=Enum.TextYAlignment.Top
+	local selectedLabel=Instance.new("TextButton"); selectedLabel.AnchorPoint=Vector2.new(1,0.5)
+	selectedLabel.Position=UDim2.new(1,-10,0.5,0); selectedLabel.Size=UDim2.fromOffset(150,30)
+	selectedLabel.BackgroundColor3=Color3.fromRGB(15,47,90); selectedLabel.BorderSizePixel=0
+	selectedLabel.Text="Chưa chọn ▼"; selectedLabel.TextSize=11
+	selectedLabel.Font=Enum.Font.GothamSemibold; selectedLabel.TextColor3=WHITE
+	selectedLabel.TextTruncate=Enum.TextTruncate.AtEnd
+	selectedLabel.AutoButtonColor=false; selectedLabel.Parent=row; addCorner(selectedLabel,6)
+	addStroke(selectedLabel,BLUE_5,0.5,1)
+	local listFrame=Instance.new("ScrollingFrame"); listFrame.LayoutOrder=order+0.5
+	listFrame.Size=UDim2.new(1,0,0,0); listFrame.BackgroundColor3=Color3.fromRGB(10,35,70)
+	listFrame.BorderSizePixel=0; listFrame.Visible=false; listFrame.ZIndex=100
+	listFrame.ScrollBarThickness=3; listFrame.ScrollBarImageColor3=BLUE_4
+	listFrame.ScrollingDirection=Enum.ScrollingDirection.Y
+	listFrame.CanvasSize=UDim2.new(); listFrame.AutomaticCanvasSize=Enum.AutomaticSize.Y
+	listFrame.Parent=parent
+	addCorner(listFrame,8); addStroke(listFrame,BLUE_5,0.4,1)
+	local listPad=Instance.new("UIPadding"); listPad.PaddingLeft=UDim.new(0,4); listPad.PaddingRight=UDim.new(0,4)
+	listPad.PaddingTop=UDim.new(0,3); listPad.PaddingBottom=UDim.new(0,3); listPad.Parent=listFrame
+	local open=false; local options={}; local selectedIndex=0; local selectCallback=nil
+	local function refreshList() listFrame.Size=UDim2.new(1,0,0,math.clamp(#options*26+8,8,150)) end
+	local function rebuild()
+		for _,c in ipairs(listFrame:GetChildren()) do if c:IsA("TextButton") then c:Destroy() end end
+		for i,opt in ipairs(options) do
+			local btn=Instance.new("TextButton"); btn.LayoutOrder=i; btn.Size=UDim2.new(1,0,0,24)
+			btn.BackgroundColor3=i==selectedIndex and BLUE_4 or Color3.fromRGB(15,45,85); btn.BorderSizePixel=0
+			btn.Text=opt.text; btn.TextSize=11; btn.Font=Enum.Font.GothamSemibold; btn.TextColor3=WHITE
+			btn.TextTruncate=Enum.TextTruncate.AtEnd
+			btn.AutoButtonColor=false; btn.ZIndex=101; btn.Parent=listFrame; addCorner(btn,5)
+			btn.MouseEnter:Connect(function() if i~=selectedIndex then tween(btn,0.1,{BackgroundColor3=Color3.fromRGB(20,70,130)}) end end)
+			btn.MouseLeave:Connect(function() if i~=selectedIndex then tween(btn,0.1,{BackgroundColor3=Color3.fromRGB(15,45,85)}) end end)
+			btn.Activated:Connect(function()
+				selectedIndex=i; selectedLabel.Text=opt.text.." ▼"
+				listFrame.Visible=false; open=false
+				for _,c2 in ipairs(listFrame:GetChildren()) do
+					if c2:IsA("TextButton") then tween(c2,0.1,{BackgroundColor3=Color3.fromRGB(15,45,85)}) end
+				end
+				tween(btn,0.1,{BackgroundColor3=BLUE_4})
+				if selectCallback then pcall(selectCallback,opt.value,i) end
+			end)
+		end
+		refreshList()
+	end
+	selectedLabel.Activated:Connect(function() open=not open; refreshList(); listFrame.Visible=open end)
+	local api={}
+	api.SetOptions=function(list,keepIdx)
+		options={}
+		for i,v in ipairs(list) do
+			if type(v)=="table" then options[i]={text=tostring(v.text),value=v.value}
+			else options[i]={text=tostring(v),value=v} end
+		end
+		selectedIndex=keepIdx or 0
+		if selectedIndex>=1 and selectedIndex<=#options then selectedLabel.Text=options[selectedIndex].text.." ▼"
+		else selectedIndex=0; selectedLabel.Text="Chưa chọn ▼" end
+		rebuild()
+	end
+	api.OnSelect=function(fn) selectCallback=fn end
+	api.GetSelected=function() return options[selectedIndex] and options[selectedIndex].value or nil end
+	return api
+end
+
+PF.playerSelector=PF.createListSelector(PlayersPage,"Chọn người chơi","Danh sách người chơi đang có trong server.",2)
+PF.modeSelector=PF.createListSelector(PlayersPage,"Chế độ đến người chơi","Dịch chuyển: tới tức thời. Bay: bay tới từ từ.",4)
+
+function PF.revertToggle(title) local t=TOGGLE_REGISTRY[title]; if t then t.SetSilent(false) end end
+
+function PF.stopFollow()
+	PF.follow=false
+	if PF.followConn then PF.followConn:Disconnect(); PF.followConn=nil end
+end
+function PF.startFollow()
+	refreshCharacter()
+	if not root or not humanoid then showNotice("Chưa có nhân vật.",false); return false end
+	if not PF.selected then showNotice("Hãy chọn người chơi trước.",false); return false end
+	PF.stopFollow()
+	PF.follow=true
+	PF.followConn=RunService.Heartbeat:Connect(function(dt)
+		if not PF.follow then return end
+		refreshCharacter()
+		if not root or not root.Parent then return end
+		local t=PF.selected
+		if t and not t.Parent then
+			PF.stopFollow(); PF.revertToggle("Dịch chuyển đến người chơi")
+			showNotice("Người chơi đã thoát server.",false); return
+		end
+		local tChar=t and t.Character
+		local tHum=tChar and tChar:FindFirstChildOfClass("Humanoid")
+		local tRoot=tChar and tChar:FindFirstChild("HumanoidRootPart")
+		if not tRoot or (tHum and tHum.Health<=0) then return end
+		if PF.mode=="Bay" then
+			local delta=tRoot.Position-root.Position; local dist=delta.Magnitude
+			if dist>4 then
+				local moveDist=math.min(300*dt,dist-3)
+				if moveDist>0 then
+					root.CFrame=CFrame.new(root.Position+delta.Unit*moveDist)*root.CFrame.Rotation
+				end
+				pcall(function() root.AssemblyLinearVelocity=Vector3.zero end)
+			end
+		else
+			root.CFrame=tRoot.CFrame*CFrame.new(0,0,4)
+			pcall(function() root.AssemblyLinearVelocity=Vector3.zero; root.AssemblyAngularVelocity=Vector3.zero end)
+		end
+	end)
+	return true
+end
+
+function PF.stopSpectate()
+	PF.spectate=false
+	if PF.spectateConn then PF.spectateConn:Disconnect(); PF.spectateConn=nil end
+	local cam=workspace.CurrentCamera
+	refreshCharacter()
+	if cam and humanoid then pcall(function() cam.CameraSubject=humanoid end) end
+end
+function PF.startSpectate()
+	if not PF.selected then showNotice("Hãy chọn người chơi trước.",false); return false end
+	PF.stopSpectate()
+	PF.spectate=true
+	PF.spectateConn=RunService.Heartbeat:Connect(function()
+		if not PF.spectate then return end
+		local t=PF.selected
+		if t and not t.Parent then
+			PF.stopSpectate(); PF.revertToggle("Theo dõi người chơi")
+			showNotice("Người chơi đã thoát server.",false); return
+		end
+		local cam=workspace.CurrentCamera; if not cam then return end
+		local tChar=t and t.Character
+		local tHum=tChar and tChar:FindFirstChildOfClass("Humanoid")
+		if tHum and cam.CameraSubject~=tHum then pcall(function() cam.CameraSubject=tHum end) end
+	end)
+	return true
+end
+
+function PF.aimStep()
+	if not (PF.aimAuto or PF.aimLock) then return end
+	local cam=workspace.CurrentCamera; if not cam then return end
+	local targetChar
+	if PF.aimLock and PF.selected and PF.selected.Parent then targetChar=PF.selected.Character end
+	if not targetChar and PF.aimAuto then
+		local vp=cam.ViewportSize
+		local center=Vector2.new(vp.X*0.5,vp.Y*0.5)
+		local radius=PF.povSize*0.5
+		local candidates={}
+		for _,pl in ipairs(Players:GetPlayers()) do
+			if pl~=LocalPlayer then
+				local ch=pl.Character
+				local hum=ch and ch:FindFirstChildOfClass("Humanoid")
+				local head=ch and (ch:FindFirstChild("Head") or ch:FindFirstChild("HumanoidRootPart"))
+				if hum and hum.Health>0 and head then
+					local sp,onScreen=cam:WorldToViewportPoint(head.Position)
+					if onScreen and sp.Z>0 then
+						local d=(Vector2.new(sp.X,sp.Y)-center).Magnitude
+						if d<=radius then table.insert(candidates,{player=pl,dist=d}) end
+					end
+				end
+			end
+		end
+		table.sort(candidates,function(a,b) return a.dist<b.dist end)
+		local now=os.clock(); local currentIn=false
+		if PF.aimTarget and PF.aimTarget.Parent then
+			for _,c in ipairs(candidates) do
+				if c.player==PF.aimTarget then currentIn=true break end
+			end
+		end
+		if not currentIn then
+			PF.aimTarget=candidates[1] and candidates[1].player or nil
+			PF.aimSwitchAt=now
+		elseif now-PF.aimSwitchAt>=5 and #candidates>=2 then
+			for _,c in ipairs(candidates) do
+				if c.player~=PF.aimTarget then PF.aimTarget=c.player; PF.aimSwitchAt=now; break end
+			end
+		end
+		targetChar=PF.aimTarget and PF.aimTarget.Character or nil
+	end
+	if targetChar then
+		local head=targetChar:FindFirstChild("Head") or targetChar:FindFirstChild("HumanoidRootPart")
+		if head and head.Parent then
+			local pos=head.Position
+			if pos==pos then pcall(function() cam.CFrame=CFrame.lookAt(cam.CFrame.Position,pos) end) end
+		end
+	end
+end
+function PF.updateAimBinding()
+	if PF.aimAuto or PF.aimLock then
+		pcall(function() RunService:UnbindFromRenderStep(PF.aimBind) end)
+		RunService:BindToRenderStep(PF.aimBind,Enum.RenderPriority.Camera.Value+10,PF.aimStep)
+	else
+		pcall(function() RunService:UnbindFromRenderStep(PF.aimBind) end)
+		PF.aimTarget=nil
+	end
+end
+
+function PF.buildOptions()
+	local list={}
+	for _,pl in ipairs(Players:GetPlayers()) do
+		if pl~=LocalPlayer then table.insert(list,{text=pl.DisplayName,value=pl}) end
+	end
+	table.sort(list,function(a,b) return a.text<b.text end)
+	local keepIdx
+	if PF.selected then
+		for i,opt in ipairs(list) do
+			if opt.value==PF.selected then keepIdx=i break end
+		end
+		if not keepIdx then PF.selected=nil end
+	end
+	PF.playerSelector.SetOptions(list,keepIdx)
+end
+
+PF.playerSelector.OnSelect(function(value) PF.selected=value end)
+PF.modeSelector.OnSelect(function(value) PF.mode=value end)
+PF.modeSelector.SetOptions({"Dịch chuyển","Bay"},1)
+
+createButton(PlayersPage,"Làm mới danh sách","Cập nhật lại danh sách người chơi.",function()
+	PF.buildOptions(); showNotice("Đã làm mới danh sách.",true)
+end,3)
+
+createToggle(PlayersPage,"Dịch chuyển đến người chơi","Tự động đến và theo sau người chơi đã chọn.",false,function(value)
+	if value then
+		if not PF.startFollow() then PF.revertToggle("Dịch chuyển đến người chơi") end
+	else PF.stopFollow() end
+end,5)
+createToggle(PlayersPage,"Theo dõi người chơi","Quay camera theo dõi người chơi đã chọn.",false,function(value)
+	if value then
+		if not PF.startSpectate() then PF.revertToggle("Theo dõi người chơi") end
+	else PF.stopSpectate() end
+end,6)
+createToggle(PlayersPage,"Khóa mục tiêu tự động","Nhắm người chơi trong vòng ngắm giữa màn hình.",false,function(value)
+	PF.aimAuto=value
+	if PF.povFrame then PF.povFrame.Visible=value end
+	if value then PF.updatePovSize() end
+	PF.updateAimBinding()
+end,7)
+createSlider(PlayersPage,"Kích thước POV","Chỉnh kích thước vòng ngắm từ 1 đến 100.",1,100,PF.povValue,function(value)
+	PF.povValue=value; PF.updatePovSize()
+end,8)
+createToggle(PlayersPage,"Khóa mục tiêu người chơi","Luôn nhắm vào người chơi đã chọn ở mọi khoảng cách.",false,function(value)
+	if value and (not PF.selected or PF.selected==LocalPlayer) then
+		showNotice("Hãy chọn người chơi trước.",false)
+		PF.revertToggle("Khóa mục tiêu người chơi"); return
+	end
+	PF.aimLock=value
+	PF.updateAimBinding()
+end,9)
+
+Players.PlayerAdded:Connect(function() PF.buildOptions() end)
+Players.PlayerRemoving:Connect(function(pl)
+	if pl==PF.selected then
+		PF.selected=nil; PF.buildOptions()
+		if PF.follow then PF.stopFollow(); PF.revertToggle("Dịch chuyển đến người chơi") end
+		if PF.spectate then PF.stopSpectate(); PF.revertToggle("Theo dõi người chơi") end
+		if PF.aimLock then PF.aimLock=false; PF.revertToggle("Khóa mục tiêu người chơi"); PF.updateAimBinding() end
+		showNotice("Người chơi đã thoát server.",false)
+	else PF.buildOptions() end
+end)
+
+PF.buildOptions()
+
+addCleanup(function()
+	PF.stopFollow(); PF.stopSpectate()
+	pcall(function() RunService:UnbindFromRenderStep(PF.aimBind) end)
+	if PF.povFrame then pcall(function() PF.povFrame:Destroy() end) end
+end)
+
 -- ===== ESP =====
 createSection(ESPPage,"Người chơi",1)
 local ESPFolder=Instance.new("Folder"); ESPFolder.Name="_ThoESP"; ESPFolder.Parent=ScreenGui
@@ -1083,6 +1379,28 @@ createToggle(ESPPage,"Định vị đồng đội","Hiển thị khung xanh lá 
 
 -- ===== VISUAL =====
 createSection(VisualPage,"Visual",1)
+
+local FogRemoval={active=false,backup=nil,atmoBackup=nil}
+function FogRemoval.apply()
+	pcall(function() Lighting.FogEnd=1e6; Lighting.FogStart=1e6 end)
+	local atmo=Lighting:FindFirstChildOfClass("Atmosphere")
+	if atmo then pcall(function() atmo.Density=0; atmo.Haze=0; atmo.Glare=0 end) end
+end
+function FogRemoval.start()
+	if FogRemoval.active then return end
+	FogRemoval.active=true
+	FogRemoval.backup={FogEnd=Lighting.FogEnd,FogStart=Lighting.FogStart}
+	local atmo=Lighting:FindFirstChildOfClass("Atmosphere")
+	if atmo then FogRemoval.atmoBackup={obj=atmo,Density=atmo.Density,Haze=atmo.Haze,Glare=atmo.Glare} end
+	FogRemoval.apply()
+end
+function FogRemoval.stop()
+	if not FogRemoval.active then return end
+	FogRemoval.active=false
+	if FogRemoval.backup then for k,v in pairs(FogRemoval.backup) do pcall(function() Lighting[k]=v end) end; FogRemoval.backup=nil end
+	if FogRemoval.atmoBackup then local a=FogRemoval.atmoBackup; pcall(function() a.obj.Density=a.Density; a.obj.Haze=a.Haze; a.obj.Glare=a.Glare end); FogRemoval.atmoBackup=nil end
+end
+
 local AntiLag={active=false,originals=setmetatable({},{__mode="k"}),connections={},pendingQueue={},lightingBackup=nil,terrainBackup=nil,qualityBackup=nil,atmosphereBackup=nil,skyBackup=nil,heartbeatConn=nil}
 local function backupLighting() if AntiLag.lightingBackup then return end; AntiLag.lightingBackup={Brightness=Lighting.Brightness,Ambient=Lighting.Ambient,OutdoorAmbient=Lighting.OutdoorAmbient,GlobalShadows=Lighting.GlobalShadows,FogEnd=Lighting.FogEnd,FogStart=Lighting.FogStart,EnvironmentDiffuseScale=Lighting.EnvironmentDiffuseScale,EnvironmentSpecularScale=Lighting.EnvironmentSpecularScale} end
 local function restoreLighting() if not AntiLag.lightingBackup then return end; for k,v in pairs(AntiLag.lightingBackup) do pcall(function() Lighting[k]=v end) end; AntiLag.lightingBackup=nil end
@@ -1104,8 +1422,26 @@ local function optimizeObject(obj)
 	if not obj or not obj.Parent then return end; if AntiLag.originals[obj] then return end
 	if character and obj:IsDescendantOf(character) then return end
 	local cam=workspace.CurrentCamera; if cam and obj:IsDescendantOf(cam) then return end
-	if obj:IsA("MeshPart") then AntiLag.originals[obj]={RenderFidelity=obj.RenderFidelity,CastShadow=obj.CastShadow,Material=obj.Material,Reflectance=obj.Reflectance,type_="MeshPart"}; pcall(function() obj.RenderFidelity=Enum.RenderFidelity.Performance; obj.CastShadow=false; obj.Material=Enum.Material.SmoothPlastic; obj.Reflectance=0 end)
-	elseif obj:IsA("BasePart") then AntiLag.originals[obj]={CastShadow=obj.CastShadow,Reflectance=obj.Reflectance,Material=obj.Material,type_="BasePart"}; pcall(function() obj.CastShadow=false; obj.Reflectance=0; if obj.Material~=Enum.Material.SmoothPlastic then obj.Material=Enum.Material.SmoothPlastic end end)
+	local playerPart=false
+	if obj:IsA("BasePart") then
+		local model=obj:FindFirstAncestorOfClass("Model")
+		while model do
+			local pl=Players:GetPlayerFromCharacter(model)
+			if pl and pl~=LocalPlayer then playerPart=true; break end
+			model=model:FindFirstAncestorOfClass("Model")
+		end
+	end
+	if obj:IsA("MeshPart") then
+		if playerPart then AntiLag.originals[obj]={type_="PlayerPart",Color=obj.Color,Material=obj.Material,Reflectance=obj.Reflectance,CastShadow=obj.CastShadow,TextureID=obj.TextureID}
+			pcall(function() obj.Color=Color3.fromRGB(128,128,128); obj.Material=Enum.Material.SmoothPlastic; obj.Reflectance=0; obj.CastShadow=false; obj.TextureID="" end)
+		else AntiLag.originals[obj]={RenderFidelity=obj.RenderFidelity,CastShadow=obj.CastShadow,Material=obj.Material,Reflectance=obj.Reflectance,TextureID=obj.TextureID,type_="MeshPart"}
+			pcall(function() obj.RenderFidelity=Enum.RenderFidelity.Performance; obj.CastShadow=false; obj.Material=Enum.Material.SmoothPlastic; obj.Reflectance=0; obj.TextureID="" end) end
+	elseif obj:IsA("BasePart") then
+		if playerPart then AntiLag.originals[obj]={type_="PlayerPart",Color=obj.Color,Material=obj.Material,Reflectance=obj.Reflectance,CastShadow=obj.CastShadow}
+			pcall(function() obj.Color=Color3.fromRGB(128,128,128); obj.Material=Enum.Material.SmoothPlastic; obj.Reflectance=0; obj.CastShadow=false end)
+		else AntiLag.originals[obj]={CastShadow=obj.CastShadow,Reflectance=obj.Reflectance,Material=obj.Material,type_="BasePart"}
+			pcall(function() obj.CastShadow=false; obj.Reflectance=0; if obj.Material~=Enum.Material.SmoothPlastic then obj.Material=Enum.Material.SmoothPlastic end end) end
+	elseif obj:IsA("SpecialMesh") then AntiLag.originals[obj]={TextureId=obj.TextureId,type_="SpecialMesh"}; pcall(function() obj.TextureId="" end)
 	elseif obj:IsA("ParticleEmitter") then AntiLag.originals[obj]={Rate=obj.Rate,Enabled=obj.Enabled,type_="ParticleEmitter"}; pcall(function() obj.Rate=0; obj.Enabled=false end)
 	elseif obj:IsA("Trail") then AntiLag.originals[obj]={Enabled=obj.Enabled,type_="Trail"}; pcall(function() obj.Enabled=false end)
 	elseif obj:IsA("Beam") then AntiLag.originals[obj]={Enabled=obj.Enabled,type_="Beam"}; pcall(function() obj.Enabled=false end)
@@ -1114,14 +1450,16 @@ local function optimizeObject(obj)
 	elseif obj:IsA("Light") then AntiLag.originals[obj]={Enabled=obj.Enabled,type_="Light"}; pcall(function() obj.Enabled=false end)
 	elseif obj:IsA("Fire") or obj:IsA("Smoke") or obj:IsA("Sparkles") then AntiLag.originals[obj]={Enabled=obj.Enabled,type_="Fire"}; pcall(function() obj.Enabled=false end) end
 end
+
 local function startAntiLag()
 	if AntiLag.active then return end; AntiLag.active=true
 	pcall(function() AntiLag.qualityBackup=settings().Rendering.QualityLevel; settings().Rendering.QualityLevel=Enum.QualityLevel.Level01 end)
 	backupLighting(); applyLighting()
 	local terrain=workspace:FindFirstChildOfClass("Terrain")
 	if terrain then
-		if not AntiLag.terrainBackup then AntiLag.terrainBackup={WaterWaveSize=terrain.WaterWaveSize,WaterWaveSpeed=terrain.WaterWaveSpeed,WaterReflectance=terrain.WaterReflectance,WaterTransparency=terrain.WaterTransparency} end
+		if not AntiLag.terrainBackup then AntiLag.terrainBackup={WaterWaveSize=terrain.WaterWaveSize,WaterWaveSpeed=terrain.WaterWaveSpeed,WaterReflectance=terrain.WaterReflectance,WaterTransparency=terrain.WaterTransparency,Decoration=terrain.Decoration} end
 		pcall(function() terrain.WaterWaveSize=0; terrain.WaterWaveSpeed=0; terrain.WaterReflectance=0; terrain.WaterTransparency=1 end)
+		pcall(function() terrain.Decoration=false end)
 	end
 	task.spawn(function()
 		local descendants=workspace:GetDescendants()
@@ -1145,7 +1483,9 @@ local function stopAntiLag()
 	for obj,data in pairs(AntiLag.originals) do
 		if obj and obj.Parent then pcall(function()
 			if data.type_=="PostEffect" then obj.Enabled=data.Enabled
-			elseif data.type_=="MeshPart" then obj.RenderFidelity=data.RenderFidelity; obj.CastShadow=data.CastShadow; obj.Material=data.Material; obj.Reflectance=data.Reflectance
+			elseif data.type_=="MeshPart" then obj.RenderFidelity=data.RenderFidelity; obj.CastShadow=data.CastShadow; obj.Material=data.Material; obj.Reflectance=data.Reflectance; pcall(function() obj.TextureID=data.TextureID or "" end)
+			elseif data.type_=="PlayerPart" then pcall(function() obj.Color=data.Color end); obj.Material=data.Material; obj.Reflectance=data.Reflectance; obj.CastShadow=data.CastShadow; pcall(function() if data.TextureID and obj:IsA("MeshPart") then obj.TextureID=data.TextureID end end)
+			elseif data.type_=="SpecialMesh" then pcall(function() obj.TextureId=data.TextureId end)
 			elseif data.type_=="BasePart" then obj.CastShadow=data.CastShadow; obj.Reflectance=data.Reflectance; obj.Material=data.Material
 			elseif data.type_=="ParticleEmitter" then obj.Rate=data.Rate; obj.Enabled=data.Enabled
 			elseif data.type_=="Trail" or data.type_=="Beam" or data.type_=="Light" or data.type_=="Fire" then obj.Enabled=data.Enabled
@@ -1157,15 +1497,18 @@ local function stopAntiLag()
 	local terrain=workspace:FindFirstChildOfClass("Terrain")
 	if terrain and AntiLag.terrainBackup then
 		pcall(function() terrain.WaterWaveSize=AntiLag.terrainBackup.WaterWaveSize; terrain.WaterWaveSpeed=AntiLag.terrainBackup.WaterWaveSpeed; terrain.WaterReflectance=AntiLag.terrainBackup.WaterReflectance; terrain.WaterTransparency=AntiLag.terrainBackup.WaterTransparency end)
+		pcall(function() if AntiLag.terrainBackup.Decoration~=nil then terrain.Decoration=AntiLag.terrainBackup.Decoration end end)
 		AntiLag.terrainBackup=nil
 	end
+	if FogRemoval.active then pcall(FogRemoval.apply) end
 end
 createToggle(VisualPage,"Giảm lag","Hạ đồ họa mạnh. Bật nếu FPS thấp.",false,function(value) State.antiLag=value; if value then startAntiLag() else stopAntiLag() end end,2)
+createStateButton(VisualPage,"Xóa sương mù","Tắt sương mù để nhìn rõ xa hơn.",function() FogRemoval.start(); showNotice("Đã xóa sương mù.",true) end,function() FogRemoval.stop(); showNotice("Đã bật lại sương mù.",true) end,3)
 
 local whiteOverlay=Instance.new("Frame"); whiteOverlay.Size=UDim2.fromScale(1,1); whiteOverlay.BackgroundColor3=Color3.new(1,1,1); whiteOverlay.BorderSizePixel=0; whiteOverlay.Visible=false; whiteOverlay.ZIndex=50000; whiteOverlay.Active=true; whiteOverlay.Parent=ScreenGui
 local blackOverlay=Instance.new("Frame"); blackOverlay.Size=UDim2.fromScale(1,1); blackOverlay.BackgroundColor3=Color3.new(0,0,0); blackOverlay.BorderSizePixel=0; blackOverlay.Visible=false; blackOverlay.ZIndex=50000; blackOverlay.Active=true; blackOverlay.Parent=ScreenGui
-createToggle(VisualPage,"Màn hình trắng","Che toàn màn hình màu trắng (treo game).",false,function(value) whiteOverlay.Visible=value end,3)
-createToggle(VisualPage,"Màn hình đen","Che toàn màn hình màu đen (treo game).",false,function(value) blackOverlay.Visible=value end,4)
+createToggle(VisualPage,"Màn hình trắng","Che toàn màn hình màu trắng (treo game).",false,function(value) whiteOverlay.Visible=value end,4)
+createToggle(VisualPage,"Màn hình đen","Che toàn màn hình màu đen (treo game).",false,function(value) blackOverlay.Visible=value end,5)
 
 local function renderFreeCam(dt)
 	if not freeCamActive then return end; local cam=workspace.CurrentCamera; if not cam then return end
@@ -1186,7 +1529,7 @@ local function startFreeCam()
 	pcall(function() RunService:UnbindFromRenderStep(freeCamRenderName) end)
 	RunService:BindToRenderStep(freeCamRenderName,Enum.RenderPriority.Camera.Value+10,renderFreeCam)
 end
-createToggle(VisualPage,"Xem từ xa","Nhân vật đứng yên, camera bay tự do.",false,function(value) if value then startFreeCam() else stopFreeCam() end end,5)
+createToggle(VisualPage,"Xem từ xa","Nhân vật đứng yên, camera bay tự do.",false,function(value) if value then startFreeCam() else stopFreeCam() end end,6)
 
 local BrightMap={active=false,backup=nil,colorCorrection=nil}
 local function startBrightMap()
@@ -1250,10 +1593,10 @@ local function stopChillMap()
 	for _,k in ipairs({"birdSound","windSound"}) do if ChillMap[k] then pcall(function() ChillMap[k]:Stop() end); pcall(function() ChillMap[k]:Destroy() end); ChillMap[k]=nil end end
 end
 
-createSection(VisualPage,"Shader",6)
-createStateButton(VisualPage,"Bản đồ sáng","Tăng độ sáng map, phù hợp game kinh dị tối.",function() startBrightMap(); showNotice("Đã bật Bản đồ sáng.", true) end,function() stopBrightMap(); showNotice("Đã tắt Bản đồ sáng.", true) end,7)
-createStateButton(VisualPage,"Bản đồ mưa","Mưa 2 lớp + nước bắn + sấm chớp + u ám.",function() startRainMap(); showNotice("Đã bật Bản đồ mưa.", true) end,function() stopRainMap(); showNotice("Đã tắt Bản đồ mưa.", true) end,8)
-createStateButton(VisualPage,"Bản đồ thư giãn","Hoàng hôn + tia nắng + tiếng chim/gió. Khuyến khích máy mạnh.",function() startChillMap(); showNotice("Đã bật Bản đồ thư giãn.", true) end,function() stopChillMap(); showNotice("Đã tắt Bản đồ thư giãn.", true) end,9)
+createSection(VisualPage,"Shader",7)
+createStateButton(VisualPage,"Bản đồ sáng","Tăng độ sáng map, phù hợp game kinh dị tối.",function() startBrightMap(); showNotice("Đã bật Bản đồ sáng.", true) end,function() stopBrightMap(); showNotice("Đã tắt Bản đồ sáng.", true) end,8)
+createStateButton(VisualPage,"Bản đồ mưa","Mưa 2 lớp + nước bắn + sấm chớp + u ám.",function() startRainMap(); showNotice("Đã bật Bản đồ mưa.", true) end,function() stopRainMap(); showNotice("Đã tắt Bản đồ mưa.", true) end,9)
+createStateButton(VisualPage,"Bản đồ thư giãn","Hoàng hôn + tia nắng + tiếng chim/gió. Khuyến khích máy mạnh.",function() startChillMap(); showNotice("Đã bật Bản đồ thư giãn.", true) end,function() stopChillMap(); showNotice("Đã tắt Bản đồ thư giãn.", true) end,10)
 
 createSection(VisualPage,"Hiệu ứng",20)
 local poseConnection=nil; local poseName=nil; local poseSound=nil
@@ -1413,6 +1756,10 @@ createButton(SettingsPage,"Khởi động lại script","Xóa GUI và chạy l�
 		pcall(function() if poseName then resetPose() end end); pcall(function() if safeZoneActive then stopSafeZone(false) end end)
 		pcall(function() if BrightMap.active then stopBrightMap() end end); pcall(function() if RainMap.active then stopRainMap() end end)
 		pcall(function() if ChillMap.active then stopChillMap() end end)
+		pcall(function() if FogRemoval.active then FogRemoval.stop() end end)
+		pcall(function() if PF.follow then PF.stopFollow() end end)
+		pcall(function() if PF.spectate then PF.stopSpectate() end end)
+		pcall(function() RunService:UnbindFromRenderStep(PF.aimBind) end)
 		task.wait(0.3); pcall(function() ScreenGui:Destroy() end); pcall(function() FloatGui:Destroy() end)
 		task.wait(0.5); getgenv()._ThoRestarting=false; local fn=loadstring(src); if fn then task.spawn(fn) end
 	end)
@@ -2177,6 +2524,3 @@ task.spawn(function()
 		if State.jump and humanoid and not State.fly then humanoid.UseJumpPower=true; humanoid.JumpPower=State.jumpPower end
 		task.wait(0.3)
 	end
-end)
-
-print("[ThoScript] Loaded build " .. SCRIPT_BUILD)
