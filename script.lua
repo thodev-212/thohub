@@ -7,7 +7,7 @@
 -- - Đổi tên tab: ESP -> Định vị, Visual -> Thị giác, Server -> Máy chủ
 -- - Xóa toàn bộ phần King Legacy
 local SCRIPT_BUILD = "2026-11-29-#28"
-local AUTORUN_URL = "https://raw.githubusercontent.com/thodev-212/thohub/main/script.lua"
+local AUTORUN_URL = "https://raw.githubusercontent.com/thodev-212/thohub/refs/heads/main/script.lua"
 
 repeat task.wait() until game:IsLoaded()
 
