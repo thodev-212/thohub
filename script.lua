@@ -2524,3 +2524,6 @@ task.spawn(function()
 		if State.jump and humanoid and not State.fly then humanoid.UseJumpPower=true; humanoid.JumpPower=State.jumpPower end
 		task.wait(0.3)
 	end
+end)
+
+print("[ThoScript] Loaded build " .. SCRIPT_BUILD)
