@@ -1,25 +1,21 @@
--- [ThoScript] BUILD: 2026-11-28 #28
--- - FIX TRIỆT ĐỂ farm King Legacy (KHÔNG phải Blox Fruits) - dữ liệu tra wiki chính thức
---   king-legacy-official.fandom.com + trang quest king-legacy.fandom.com/wiki/Quests +
---   bản đồ Update 11 (progameguides, 11/2026), cap 5450:
---   + Sửa dữ liệu Sea 3: Primeval Isle là đảo 5000-5450 (đảo cuối); Luma Grove KHÔNG có quái/quest
---     (đảo phụ Kioru V2 - tự bỏ qua); Crownfall Isle chỉ có boss Dungeon; thêm Drakenhold Fortress
---     (Tridal Warrior/Ripcurrent Raider/Ocean Gladiator), Forgotten Coliseum (Deepfire Combatant),
---     Land of Detention (Rogue Prisoner/Prisoner Buccaneer/Prisoner of Gravity). Đây là lý do bản
---     cũ farm nhầm đảo 4150 khi level 5002: đảo 5000+ không có dữ liệu quái nên bị bỏ qua.
---   + Farm chọn đảo theo LEVEL chính xác: Quest NPC (khớp cả "Quest <Đảo> 1" lẫn "<Đảo> Quest")
---     -> model đảo (quét sâu workspace + bảng tên thay thế) -> quái đúng tên -> quái đúng LEVEL
---     (đọc level quái trên đầu). Hết cảnh rơi xuống đảo thấp hơn.
---   + Spam chiêu NHANH thứ tự Z X C V E (0.12s/phím, chu kỳ chỉnh được, mặc định 1s).
---   + Trái biến hình: cast V ĐÚNG 1 LẦN khi bật farm, sau đó chỉ Z X C E (không tắt biến hình).
---   + Chọn vũ khí CHÍNH XÁC theo tool trong balo (Humanoid:EquipTool), dự phòng bấm ngầm ô
---     hotbar đúng slot đọc từ GUI, cuối cùng mới 1=trái 2=kiếm 3=võ.
---   + Đang farm mà bấm sang vũ khí khác -> tự chọn lại vũ khí đã chọn (có công tắc).
---   + HẾT chuột ảo khi đánh: Tool:Activate + aim bằng code (quay nhân vật vào quái), nhận quest
---     bằng ProximityPrompt/phím E/kích nút Accept bằng getconnections -> không còn màn hình đơ.
---   + MỚI - "Tự động giữ khoảng cách an toàn khi yếu máu": ngưỡng chỉnh 20-70% (mặc định 40%),
---     yếu máu thì bay lên cao né đòn, hồi đủ tự xuống farm tiếp, các bước luân phiên nhường nhau.
-local SCRIPT_BUILD = "2026-11-28-#28"
+-- [ThoScript] BUILD: 2026-11-29 #29
+-- - FIX farm King Legacy (KHÔNG phải Blox Fruits) - dữ liệu wiki king-legacy-official.fandom.com,
+--   cap 5450, cập nhật 11/2026:
+--   + FIX LEVEL: bản cũ quét cả GUI của script nên chữ "Lv4300" trong status bị đọc thành level
+--     4300 -> farm nhầm đảo 4150. Giờ level chỉ đọc từ leaderstats/HUD của GAME, và không bao giờ
+--     chấp nhận level thấp hơn mức cao nhất đã đọc được.
+--   + Farm chọn đảo theo LEVEL: Quest NPC (khớp cả tên đảo lẫn tên quái) -> model đảo -> quái
+--     đúng tên -> quái đúng level trên đầu. Sửa dữ liệu wiki: Tidal Warrior (Draken. Fort.),
+--     thêm Inferno Diver/Tempest Tidebreaker/Abyssal Swordsman (Forgotten Coli.), Crownfall Isle
+--     CHỈ có boss Dungeon nên tự bỏ qua, Primeval Isle 5000-5450 đủ 10 quái theo wiki.
+--   + Vũ khí: BỎ dropdown + công tắc - script tự khóa ĐÚNG vũ khí bạn đang cầm khi bật farm,
+--     bị đổi vũ khí giữa chừng là tự chọn lại.
+--   + Skill: aim 3D + camera khóa vào quái (hết hụt chiêu), click ngầm KHÔNG hiện chuột để bồi
+--     dame khi dùng trái, spam Z X C E liên tục, V chỉ cast 1 lần để biến hình.
+--   + FIX mất nút di chuyển/nhảy: không khóa state humanoid, tự đóng hộp thoại quest, tự bật lại
+--     control của game khi đang farm.
+--   + Giữ nguyên "Tự động giữ khoảng cách an toàn khi yếu máu" (20-70%, mặc định 40%).
+local SCRIPT_BUILD = "2026-11-29-#29"
 local AUTORUN_URL = "https://raw.githubusercontent.com/thodev-212/thohub/main/script.lua"
 
 repeat task.wait() until game:IsLoaded()
@@ -1075,12 +1071,12 @@ local function startFly()
 	end)
 end
 
-createToggle(PlayerPage, "Bay", "Dùng joystick/WASD, Space/Ctrl để lên xuống.", false, function(value)
+createToggle(PlayerPage, "Bay", "Bay tự do bằng nút ảo/WASD.", false, function(value)
 	State.fly = value
 	if value then startFly() else stopFly() end
 end, 2)
 
-createSlider(PlayerPage, "Tốc độ bay", "Kéo để chỉnh tốc độ bay, tối đa 1000.", 10, 1000, State.flySpeed, function(value)
+createSlider(PlayerPage, "Tốc độ bay", "Tốc độ bay (10-1000).", 10, 1000, State.flySpeed, function(value)
 	State.flySpeed = value
 end, 3)
 
@@ -1114,7 +1110,7 @@ local function startAirWalk()
 	end)
 end
 
-createToggle(PlayerPage, "Đi trên không", "Tạo bệ đỡ di chuyển theo nhân vật, nhảy được trên không.", false, function(value)
+createToggle(PlayerPage, "Đi trên không", "Đứng/nhảy được trên không.", false, function(value)
 	State.airWalk = value
 	if value then startAirWalk() else stopAirWalk() end
 end, 4)
@@ -1126,12 +1122,12 @@ local function applyWalkSpeed()
 	end
 end
 
-createToggle(PlayerPage, "Chạy nhanh", "Thay đổi tốc độ di chuyển.", false, function(value)
+createToggle(PlayerPage, "Chạy nhanh", "Tăng tốc độ chạy.", false, function(value)
 	State.speed = value
 	applyWalkSpeed()
 end, 5)
 
-createSlider(PlayerPage, "Tốc độ chạy", "Kéo để chỉnh từ 16 đến 1000.", 16, 1000, State.walkSpeed, function(value)
+createSlider(PlayerPage, "Tốc độ chạy", "Tốc độ chạy (16-1000).", 16, 1000, State.walkSpeed, function(value)
 	State.walkSpeed = value
 	if State.speed then applyWalkSpeed() end
 end, 6)
@@ -1144,12 +1140,12 @@ local function applyJumpPower()
 	end
 end
 
-createToggle(PlayerPage, "Nhảy cao", "Tăng JumpPower của nhân vật.", false, function(value)
+createToggle(PlayerPage, "Nhảy cao", "Nhảy cao hơn.", false, function(value)
 	State.jump = value
 	applyJumpPower()
 end, 7)
 
-createSlider(PlayerPage, "Độ cao nhảy", "Kéo để chỉnh JumpPower tối đa 1000.", 50, 1000, State.jumpPower, function(value)
+createSlider(PlayerPage, "Độ cao nhảy", "Lực nhảy (50-1000).", 50, 1000, State.jumpPower, function(value)
 	State.jumpPower = value
 	if State.jump then applyJumpPower() end
 end, 8)
@@ -1175,7 +1171,7 @@ local function startNoclip()
 	end)
 end
 
-createToggle(PlayerPage, "Đi xuyên tường", "Tắt collision của nhân vật.", false, function(value)
+createToggle(PlayerPage, "Đi xuyên tường", "Đi xuyên qua tường.", false, function(value)
 	State.noclip = value
 	if value then startNoclip() else stopNoclip() end
 end, 9)
@@ -1209,12 +1205,12 @@ local function startLying()
 	end)
 end
 
-lyingToggle = createToggle(PlayerPage, "Nằm", "Nằm ngửa. Nhấn Space để thoát.", false, function(value)
+lyingToggle = createToggle(PlayerPage, "Nằm", "Nhấn Space để thoát.", false, function(value)
 	State.lying = value
 	if value then startLying() else stopLying() end
 end, 10)
 
-createToggle(PlayerPage, "Ngồi", "Đưa Humanoid vào trạng thái ngồi.", false, function(value)
+createToggle(PlayerPage, "Ngồi", "Ngồi xuống.", false, function(value)
 	State.sitting = value
 	refreshCharacter()
 	if humanoid then humanoid.Sit = value end
@@ -1237,12 +1233,12 @@ local function startSpin()
 	end)
 end
 
-createToggle(PlayerPage, "Xoay", "Xoay nhân vật liên tục kể cả khi di chuyển.", false, function(value)
+createToggle(PlayerPage, "Xoay", "Xoay tròn liên tục.", false, function(value)
 	State.spin = value
 	if value then startSpin() else stopSpin() end
 end, 12)
 
-createSlider(PlayerPage, "Tốc độ xoay", "Kéo để chỉnh tốc độ từ 1 đến 200.", 1, 200, State.spinSpeed, function(value)
+createSlider(PlayerPage, "Tốc độ xoay", "Tốc độ xoay (1-200).", 1, 200, State.spinSpeed, function(value)
 	State.spinSpeed = value
 end, 13)
 
@@ -1376,7 +1372,7 @@ local function startSafeZone()
 	end)
 end
 
-createToggle(PlayerPage, "Tự động di chuyển tới vùng an toàn", "Bay lên 60 studs trên map 1 lần, giữ cố định để treo AFK.", false, function(value)
+createToggle(PlayerPage, "Tự động di chuyển tới vùng an toàn", "Bay lên cao giữ AFK.", false, function(value)
 	State.safeZone = value
 	if value then
 		startSafeZone()
@@ -1385,7 +1381,7 @@ createToggle(PlayerPage, "Tự động di chuyển tới vùng an toàn", "Bay l
 	end
 end, 14)
 
-createButton(PlayerPage, "Di chuyển xuống lại mặt đất", "Quay về vị trí ban đầu trước khi bật vùng an toàn.", function()
+createButton(PlayerPage, "Di chuyển xuống lại mặt đất", "Quay về vị trí cũ.", function()
 	if safeZoneSavedPos then
 		stopSafeZone(true)
 		local t = TOGGLE_REGISTRY["Tự động di chuyển tới vùng an toàn"]
@@ -1577,7 +1573,7 @@ local function startMagicTeleport()
 end
 
 local magicToggle
-magicToggle = createToggle(PlayerPage, "Dịch chuyển ảo thuật", "Bấm CAM để tách camera, bấm TP để teleport. Chuột/ngón để xoay.", false, function(value)
+magicToggle = createToggle(PlayerPage, "Dịch chuyển ảo thuật", "CAM tách camera, TP teleport.", false, function(value)
 	if value then
 		startMagicTeleport()
 	else
@@ -1587,14 +1583,14 @@ end, 16)
 
 createSection(PlayerPage, "Khác", 26)
 
-createButton(PlayerPage, "Đặt lại nhân vật", "Reset nhân vật về trạng thái ban đầu.", function()
+createButton(PlayerPage, "Đặt lại nhân vật", "Reset nhân vật.", function()
 	local char = LocalPlayer.Character
 	if not char then return end
 	local hum = char:FindFirstChildOfClass("Humanoid")
 	if hum then hum.Health = 0 end
 end, 27)
 
-createButton(PlayerPage, "Dịch chuyển về điểm hồi sinh", "Teleport nhân vật về SpawnLocation của game.", function()
+createButton(PlayerPage, "Dịch chuyển về điểm hồi sinh", "Về điểm hồi sinh.", function()
 	local spawn
 	for _, obj in ipairs(workspace:GetDescendants()) do
 		if obj:IsA("SpawnLocation") then
@@ -1742,7 +1738,7 @@ Players.PlayerRemoving:Connect(function(player)
 	destroyESP(player)
 end)
 
-createToggle(ESPPage, "Định vị người chơi", "Hiển thị khung, tên, máu và khoảng cách.", false, function(value)
+createToggle(ESPPage, "Định vị người chơi", "Khung, tên, máu, khoảng cách.", false, function(value)
 	State.esp = value
 	if value then startESP() else stopESP() end
 end, 2)
@@ -2002,7 +1998,7 @@ local function stopESPPro()
 	end
 end
 
-createToggle(ESPPage, "Định vị nâng cao", "Skeleton ESP + tia chỉ hướng + bảng đếm người chơi.", false, function(value)
+createToggle(ESPPage, "Định vị nâng cao", "Skeleton + tia chỉ hướng.", false, function(value)
 	if value then startESPPro() else stopESPPro() end
 end, 3)
 
@@ -2181,7 +2177,7 @@ local function stopNPCESP()
 	end
 end
 
-createToggle(ESPPage, "Định vị NPC", "Hiển thị tên, máu, khoảng cách của NPC.", false, function(value)
+createToggle(ESPPage, "Định vị NPC", "Tên, máu, khoảng cách NPC.", false, function(value)
 	if value then startNPCESP() else stopNPCESP() end
 end, 4)
 
@@ -2337,7 +2333,7 @@ local function stopTeamESP()
 	end
 end
 
-createToggle(ESPPage, "Định vị đồng đội", "Hiển thị khung xanh lá cho player cùng team.", false, function(value)
+createToggle(ESPPage, "Định vị đồng đội", "Khung xanh cho đồng đội.", false, function(value)
 	if value then startTeamESP() else stopTeamESP() end
 end, 5)
 
@@ -2616,7 +2612,7 @@ local function stopAntiLag()
 	end
 end
 
-createToggle(VisualPage, "Giảm lag", "Hạ đồ họa mạnh. Bật nếu FPS thấp.", false, function(value)
+createToggle(VisualPage, "Giảm lag", "Hạ đồ họa, tăng FPS.", false, function(value)
 	State.antiLag = value
 	if value then startAntiLag() else stopAntiLag() end
 end, 2)
@@ -2639,11 +2635,11 @@ blackOverlay.ZIndex = 50000
 blackOverlay.Active = true
 blackOverlay.Parent = ScreenGui
 
-createToggle(VisualPage, "Màn hình trắng", "Che toàn màn hình màu trắng (treo game).", false, function(value)
+createToggle(VisualPage, "Màn hình trắng", "Che màn hình trắng.", false, function(value)
 	whiteOverlay.Visible = value
 end, 3)
 
-createToggle(VisualPage, "Màn hình đen", "Che toàn màn hình màu đen (treo game).", false, function(value)
+createToggle(VisualPage, "Màn hình đen", "Che màn hình đen.", false, function(value)
 	blackOverlay.Visible = value
 end, 4)
 
@@ -2705,7 +2701,7 @@ local function startFreeCam()
 	RunService:BindToRenderStep(freeCamRenderName, Enum.RenderPriority.Camera.Value + 10, renderFreeCam)
 end
 
-createToggle(VisualPage, "Xem từ xa", "Nhân vật đứng yên, camera bay tự do.", false, function(value)
+createToggle(VisualPage, "Xem từ xa", "Camera bay tự do.", false, function(value)
 	if value then startFreeCam() else stopFreeCam() end
 end, 5)
 
@@ -3086,7 +3082,7 @@ end
 
 createSection(VisualPage, "Shader", 6)
 
-createStateButton(VisualPage, "Bản đồ sáng", "Tăng độ sáng map, phù hợp game kinh dị tối. Bấm lần nữa để tắt.", function()
+createStateButton(VisualPage, "Bản đồ sáng", "Tăng độ sáng map.", function()
 	startBrightMap()
 	showNotice("Đã bật Bản đồ sáng.", true)
 end, function()
@@ -3094,7 +3090,7 @@ end, function()
 	showNotice("Đã tắt Bản đồ sáng.", true)
 end, 7)
 
-createStateButton(VisualPage, "Bản đồ mưa", "Mưa 2 lớp + nước bắn + sấm chớp + u ám. Bấm lần nữa để tắt.", function()
+createStateButton(VisualPage, "Bản đồ mưa", "Hiệu ứng trời mưa.", function()
 	startRainMap()
 	showNotice("Đã bật Bản đồ mưa.", true)
 end, function()
@@ -3102,7 +3098,7 @@ end, function()
 	showNotice("Đã tắt Bản đồ mưa.", true)
 end, 8)
 
-createStateButton(VisualPage, "Bản đồ thư giãn", "Hoàng hôn + tia nắng + tiếng chim/gió. Khuyến khích máy mạnh.", function()
+createStateButton(VisualPage, "Bản đồ thư giãn", "Hiệu ứng hoàng hôn.", function()
 	startChillMap()
 	showNotice("Đã bật Bản đồ thư giãn.", true)
 end, function()
@@ -3230,17 +3226,17 @@ local function applyPose(poseId)
 	end)
 end
 
-createButton(VisualPage, "Vô Lượng Không Xứ", "Tay phải giơ ra trước mặt (Gojo) + nhạc.", function()
+createButton(VisualPage, "Vô Lượng Không Xứ", "Pose Gojo + nhạc.", function()
 	applyPose("void")
 	showNotice("Đã kích hoạt Vô Lượng Không Xứ", true)
 end, 21)
 
-createButton(VisualPage, "Phục Ma Ngự Trù Tử", "Hai tay chắp trước ngực (Sukuna) + nhạc.", function()
+createButton(VisualPage, "Phục Ma Ngự Trù Tử", "Pose Sukuna + nhạc.", function()
 	applyPose("shrine")
 	showNotice("Đã kích hoạt Phục Ma Ngự Trù Tử", true)
 end, 22)
 
-createButton(VisualPage, "Tắt hiệu ứng", "Trở về tư thế bình thường.", function()
+createButton(VisualPage, "Tắt hiệu ứng", "Tắt pose, về bình thường.", function()
 	resetPose()
 	showNotice("Đã tắt hiệu ứng.", true)
 end, 23)
@@ -3289,7 +3285,7 @@ local function hopToServer(targetJobId)
 	end
 end
 
-createButton(ServerPage, "Đổi máy chủ", "Nhảy sang một server khác cùng place.", function()
+createButton(ServerPage, "Đổi máy chủ", "Nhảy sang server khác.", function()
 	local servers = nil
 	fetchServers(game.PlaceId, function(data) servers = data end)
 	task.wait(1.5)
@@ -3318,7 +3314,7 @@ createButton(ServerPage, "Đổi máy chủ", "Nhảy sang một server khác c�
 	hopToServer(pick.id)
 end, 2)
 
-createButton(ServerPage, "Đổi máy chủ ít người", "Tìm server có ít người chơi nhất.", function()
+createButton(ServerPage, "Đổi máy chủ ít người", "Tìm server ít người.", function()
 	local servers = nil
 	fetchServers(game.PlaceId, function(data) servers = data end)
 	task.wait(1.5)
@@ -3347,7 +3343,7 @@ createButton(ServerPage, "Đổi máy chủ ít người", "Tìm server có ít 
 	hopToServer(best.id)
 end, 3)
 
-createButton(ServerPage, "Tham gia lại máy chủ", "Thử quay lại đúng JobId của instance hiện tại.", function()
+createButton(ServerPage, "Tham gia lại máy chủ", "Vào lại đúng server cũ.", function()
 	local jobId = game.JobId
 	if jobId == "" then
 		showNotice("Không có JobId hợp lệ.", false)
@@ -3362,14 +3358,14 @@ createButton(ServerPage, "Tham gia lại máy chủ", "Thử quay lại đúng J
 	end
 end, 4)
 
-createButton(ServerPage, "Lấy ID map này", "Hiện PlaceId và link map, kèm nút Copy.", function()
+createButton(ServerPage, "Lấy ID map này", "Hiện PlaceId, kèm nút Copy.", function()
 	local placeId = game.PlaceId
 	local info = "PlaceID: " .. tostring(placeId)
 		.. "\n\nLink: https://www.roblox.com/games/" .. tostring(placeId)
 	showCopyPopup("Thông tin Map", info)
 end, 5)
 
-createButton(ServerPage, "Lấy JobID + script vào map", "Hiện JobID và script teleport vào map hiện tại.", function()
+createButton(ServerPage, "Lấy JobID + script vào map", "Hiện JobID, kèm nút Copy.", function()
 	local jobId = game.JobId
 	local placeId = game.PlaceId
 
@@ -3491,11 +3487,11 @@ createToggle(SettingsPage, "Tự động chạy lại script", "Tự chạy lạ
 	end
 end, 2)
 
-createToggle(SettingsPage, "Xem FPS", "Hiển thị FPS thật ở góc trên bên trái màn hình.", false, function(value)
+createToggle(SettingsPage, "Xem FPS", "Hiện FPS góc trái màn hình.", false, function(value)
 	FPSDisplay.Set(value)
 end, 3)
 
-createButton(SettingsPage, "Khởi động lại script", "Xóa GUI và chạy lại script mới nhất.", function()
+createButton(SettingsPage, "Khởi động lại script", "Xóa GUI, chạy lại script.", function()
 	if getgenv()._ThoRestarting then
 		return
 	end
@@ -3740,30 +3736,20 @@ task.spawn(function()
 end)
 
 -- ========== KING LEGACY ==========
--- Build #28 - viết lại toàn bộ theo dữ liệu wiki king-legacy-official.fandom.com (32 đảo, cap 5450),
--- trang quest king-legacy.fandom.com/wiki/Quests và bản đồ Update 11 (progameguides, 11/2026):
---   + Sea 3 ĐÚNG thực tế: The Unearthly 4000-4300 | The Shallow 4300-4400 | Drakenhold Fortress
---     4400-4550 | Forgotten Coliseum 4550-4800 | Land of Detention 4800-4900 | Crownfall Isle
---     4900-5000 (chỉ có boss Dungeon) | Primeval Isle 5000-5450 (đảo cuối) | Luma Grove KHÔNG
---     có quái/quest (đảo phụ Kioru V2 - script tự bỏ qua) | Lavahold Prison là Dungeon (bỏ qua).
---   + Quest NPC trong game có 2 mẫu tên: "Quest <Đảo> 1" (vd "Quest Primeval Isle 1") và
---     "<Đảo> Quest" (vd "The Shallow Quest", "The Unearthly Quest 1") -> nhận diện theo TOKEN
---     tên đảo chứ không phụ thuộc vị trí chữ quest.
---   + Farm chọn đảo theo level CHÍNH XÁC theo thứ tự ưu tiên: Quest NPC của đảo -> model đảo
---     (quét sâu workspace, có bảng tên thay thế) -> quái đúng tên -> quái đúng LEVEL (đọc level
---     quái trên đầu). Không bao giờ rơi xuống đảo thấp (lỗi farm nhầm 4150 khi level 5002).
---   + Spam chiêu NHANH: thứ tự Z X C V E, mỗi phím chỉ 0.12s, chu kỳ chỉnh được (mặc định 1s).
---   + Trái biến hình: bật farm sẽ cast V ĐÚNG 1 LẦN để biến hình, sau đó chỉ dùng Z X C E,
---     KHÔNG cast V nữa để không tắt biến hình (reset khi đổi qua trái khác hoặc tạo nhân vật mới).
---   + Chọn vũ khí CHÍNH XÁC theo tên tool trong balo (Humanoid:EquipTool), nếu thất bại mới bấm
---     ngầm ô hotbar đúng slot (đọc slot từ GUI), cuối cùng mới bấm ngầm 1=trái 2=kiếm 3=võ.
---   + Đang farm mà bấm sang vũ khí khác -> tự động chọn lại vũ khí đã chọn để farm tiếp.
---   + KHÔNG dùng chuột ảo khi đánh (hết màn hình đơ đơ): đánh bằng Tool:Activate, aim bằng code
---     (quay nhân vật chính xác vào quái trước khi cast chiêu), nhận quest bằng ProximityPrompt /
---     phím E / kích nút Accept bằng getconnections (không di chuyển chuột).
---   + MỚI: "Tự động giữ khoảng cách an toàn khi yếu máu" - máu dưới ngưỡng (20-70%, mặc định 40%)
---     thì bay lên cao né đòn chờ hồi máu, hồi mức an toàn tự hạ xuống farm tiếp; các bước
---     (nhận quest / gom quái / đánh / hồi máu) luân phiên nhường nhau tự động.
+-- Build #29 - dữ liệu wiki king-legacy-official.fandom.com (cap 5450, cập nhật 11/2026):
+--   + LEVEL đọc từ leaderstats/HUD của GAME, tuyệt đối KHÔNG quét GUI của script (bản cũ đọc
+--     nhầm chữ "Lv4300" trong status thành level 4300 -> farm nhầm đảo 4150 khi level 5002).
+--   + Sea 3: The Unearthly 4000-4300 | The Shallow 4300-4400 | Draken. Fort. 4400-4550 |
+--     Forgotten Coli. 4550-4800 | Land of Det. 4800-4900 | Crownfall Isle 4900-5000 (CHỈ có boss
+--     Dungeon -> tự bỏ qua) | Primeval Isle 5000-5450 | Luma Grove (đảo phụ -> bỏ qua).
+--   + Quest NPC khớp cả tên đảo lẫn tên quái ("The Unearthly Quest 1", "Obsidian Seekers Quest").
+--   + Vũ khí tự khóa theo tool đang cầm (bỏ dropdown + công tắc), bị đổi là tự chọn lại.
+--   + Skill: aim 3D + camera khóa quái, click ngầm bồi dame khi dùng trái, spam Z X C E,
+--     V chỉ cast 1 lần để biến hình.
+--   + Fix mất nút di chuyển/nhảy: không khóa state humanoid + tự đóng hộp thoại quest +
+--     tự bật lại control game (PlayerModule/Controls + TouchControlsEnabled).
+--   + "Tự động giữ khoảng cách an toàn khi yếu máu": ngưỡng 20-70% (mặc định 40%),
+--     yếu máu bay lên né, hồi máu tự xuống, các bước luân phiên nhường nhau.
 KL_ISLANDS = {
         -- SEA 1 (0-2250) - quest level theo trang Quests wiki
         {lv = {0, 50}, is = "Starter Island", alt = {"Logue Town"}, mobs = {"Soldier", "Clown Pirate", "Smoky", "Tashi"}},
@@ -3796,10 +3782,10 @@ KL_ISLANDS = {
         -- SEA 3 (4000-5450) - dữ liệu wiki 11/2026
         {lv = {4000, 4300}, is = "The Unearthly", mobs = {"Deep Diver", "Fugitive", "Deep one Villager", "Fishman Guardian", "The deep one", "The Deep One", "Fishman King's Guard"}}, -- quest NPC: The Unearthly Quest 1/2
         {lv = {4300, 4400}, is = "The Shallow", mobs = {"Jungle Gorilla", "Wilderness Gorilla", "Jungle Ape", "Cyborg Gorilla"}}, -- quest NPC: The Shallow Quest
-        {lv = {4400, 4550}, is = "Drakenhold Fortress", alt = {"Draken. Fort.", "Draken Fort", "Drakenhold"}, mobs = {"Tridal Warrior", "Ripcurrent Raider", "Ocean Gladiator"}}, -- quest NPC: Drakenhold Fortress Quest
-        {lv = {4550, 4800}, is = "Forgotten Coliseum", alt = {"Forgotten Coli.", "Forgotten Coli", "Forgotten Colosseum"}, mobs = {"Deepfire Combatant", "Electro Abyss Warrior"}}, -- quest NPC: Forgotten Coliseum Quest
+        {lv = {4400, 4550}, is = "Drakenhold Fortress", alt = {"Draken. Fort.", "Draken Fort", "Drakenhold"}, mobs = {"Tidal Warrior", "Ripcurrent Raider", "Ocean Gladiator"}}, -- quest NPC: Drakenhold Fortress Quest
+        {lv = {4550, 4800}, is = "Forgotten Coliseum", alt = {"Forgotten Coli.", "Forgotten Coli", "Forgotten Colosseum"}, mobs = {"Deepfire Combatant", "Electro Abyss Warrior", "Inferno Diver", "Tempest Tidebreaker", "Abyssal Swordsman"}}, -- quest NPC: Forgotten Coliseum Quest
         {lv = {4800, 4900}, is = "Land of Detention", alt = {"Land of Det.", "Land of Det"}, mobs = {"Rogue Prisoner", "Prisoner Buccaneer", "Prisoner of Gravity"}}, -- quest NPC: Land of Detention Quest
-        {lv = {4900, 5000}, is = "Crownfall Isle", alt = {"Crownfall"}, mobs = {"Veyzor", "Chaos Crab", "Craberno"}}, -- boss Dungeon; quest NPC: Crownfall Isle Quest
+        {lv = {4900, 5000}, is = "Crownfall Isle", alt = {"Crownfall"}, skip = true, mobs = {}}, -- CHỈ có boss Dungeon (Veyzor/Chaos Crab/Craberno) -> bỏ qua farm ngoài đảo
         {lv = {5000, 5450}, is = "Primeval Isle", alt = {"Primeval"}, mobs = {"Obsidian Seeker", "Forgotten Delver", "Blackreach Scout", "Ruinstep Nomad", "Depths Voyager", "Nightbound Explorer", "Ancient Wayfarer", "Allosaurus", "Spinosaurus", "Pteranodon"}}, -- quest NPC: Quest Primeval Isle 1/2
         {lv = {5000, 5450}, is = "Luma Grove", skip = true, mobs = {}}, -- đảo phụ Kioru V2, không có quái/quest
 }
@@ -3815,19 +3801,20 @@ KL_BOSS_WORDS = {"boss", "elite", "king", "admiral", "warlord", "captain", "kaid
 KL_EXCLUDE = {"sailor", "spawn", "market", "dealer", "seller", "traveler", "gacha", "blacksmith", "mechanic", "researcher", "beauty", "squid", "set ", "title", "codex", "quest", "npc", "dummy", "minion", "store", "story", "keeper", "statue", "flag", "coral", "pillar", "moss", "master", "teacher", "elder", "smith", "trader", "tiki", "event", "cargo", "chest", "tiki taka", "draconic", "mikaru", "whirlseer", "serpentforger", "elwyn", "passive", "bounty", "awake", "lucky", "wisp", "wizard", "shroom", "hector", "drago", "nishi"}
 
 KL_STATE = {
-        page = TabFrames["King Legacy"],
-        active = false, height = 20, skillsOn = false, mode = "vo", skillCd = 1,
-        skillKeys = {Z = true, X = true, C = true, V = true, E = true},
-        weaponIdx = 1, lastWeaponSwitch = 0, lastM1 = 0, lastSkillCast = 0,
-        lastGather = 0, lastProgAt = 0, prog = nil, lastDodge = 0, lastStrafe = 0,
-        dodgeUntil = 0, dipUntil = 0, dodgeVec = Vector3.new(1, 0, 0),
-        anchor = nil, face = nil, level = 0, kills = 0, status = "TẮT", islandText = "-",
-        questText = "-", moveConn = nil, loopThread = nil, cleanupAdded = false, npcCache = nil,
-        islandModel = nil, fistNoted = false, stuck = {}, skipUntil = {}, lastDeepScan = 0,
-        -- build 28
-        hpGuard = true, hpThreshold = 40, hpMode = "farm", retreatPos = nil, retreatY = nil,
-        retreatUntil = 0, freezeAt = nil, vUsed = false, weaponLock = true, lastReequip = 0,
-        mobLvCache = {}, islandPosCache = {}, hpNoticeAt = 0, lastVMode = nil
+	page = TabFrames["King Legacy"],
+	active = false, height = 20, skillsOn = false, mode = "vo", skillCd = 1,
+	skillKeys = {Z = true, X = true, C = true, V = true, E = true},
+	lockName = nil, lockCat = nil, lastHeld = nil, lastHeldAt = 0,
+	lastWeaponSwitch = 0, lastM1 = 0, lastSkillCast = 0,
+	lastGather = 0, lastProgAt = 0, prog = nil, lastDodge = 0, lastStrafe = 0,
+	dodgeUntil = 0, dipUntil = 0, dodgeVec = Vector3.new(1, 0, 0),
+	anchor = nil, face = nil, level = 0, maxLevel = 0, kills = 0, status = "TẮT", islandText = "-",
+	questText = "-", moveConn = nil, loopThread = nil, cleanupAdded = false, npcCache = nil,
+	islandModel = nil, stuck = {}, skipUntil = {}, lastDeepScan = 0,
+	-- build 29
+	hpGuard = true, hpThreshold = 40, hpMode = "farm", retreatPos = nil, retreatY = nil,
+	retreatUntil = 0, freezeAt = nil, vUsed = false, lastReequip = 0,
+	mobLvCache = {}, islandPosCache = {}, hpNoticeAt = 0, lastVMode = nil, repairAt = 0
 }
 
 createSection(KL_STATE.page, "King Legacy", 1)
@@ -3980,50 +3967,84 @@ function klCreateDropdown(parent, title, desc, options, defaultIdx, callback, or
 end
 
 -- ========== HÀM XỬ LÝ KING LEGACY ==========
+-- Doc LEVEL THAT cua nguoi choi. Ban cu co loi nghiem trong: quet ca GUI cua script nen chu
+-- "Lv4300" trong status bi doc thanh level 4300 -> farm nham dao 4150. Gio chi doc leaderstats
+-- / folder data / HUD cua GAME (bo qua toan bo GUI cua script), va khong bao gio chap nhan level
+-- thap hon muc cao nhat da doc duoc.
 function klGetLevel()
-        local function num(v)
-                if v:IsA("IntValue") or v:IsA("NumberValue") then
-                        local n = tonumber(v.Value)
-                        if n and n >= 0 and n <= 5450 then return n end
-                end
+        local best = nil
+        local function parseVal(v)
+                local ok, n = pcall(function()
+                        local raw = v.Value
+                        if type(raw) == "string" then raw = (raw:gsub("[^%d]", "")) end
+                        return tonumber(raw)
+                end)
+                if ok and n and n >= 0 and n <= 5450 then return math.floor(n) end
                 return nil
         end
-        local ls = LocalPlayer:FindFirstChild("leaderstats")
-        if ls then
-                for _, v in ipairs(ls:GetChildren()) do
-                        local nm = v.Name:lower()
-                        if (nm:find("level") or nm:find("lvl")) and num(v) then return num(v) end
-                end
+        local function isLevelName(nm)
+                nm = (nm or ""):lower()
+                return nm == "lv" or nm:find("level", 1, true) ~= nil or nm:find("lvl", 1, true) ~= nil
         end
-        for _, fn in ipairs({"Data", "Stats", "PlayerData"}) do
-                local f = LocalPlayer:FindFirstChild(fn)
-                if f then
-                        for _, v in ipairs(f:GetChildren()) do
-                                local nm = v.Name:lower()
-                                if (nm:find("level") or nm:find("lvl")) and num(v) then return num(v) end
+        -- 1) leaderstats (chinh xac nhat)
+        pcall(function()
+                local ls = LocalPlayer:FindFirstChild("leaderstats")
+                if not ls then return end
+                for _, v in ipairs(ls:GetChildren()) do
+                        if v:IsA("ValueBase") and isLevelName(v.Name) then
+                                local n = parseVal(v)
+                                if n then best = math.max(best or 0, n) end
                         end
                 end
+        end)
+        -- 2) folder data cua game (quet sau toi da 3 cap)
+        if best == nil then
+                pcall(function()
+                        for _, fn in ipairs({"Data", "Stats", "PlayerData", "DataFolder"}) do
+                                local f = LocalPlayer:FindFirstChild(fn)
+                                if f then
+                                        for _, d in ipairs(f:GetDescendants()) do
+                                                if d:IsA("ValueBase") and isLevelName(d.Name) then
+                                                        local n = parseVal(d)
+                                                        if n then best = math.max(best or 0, n) end
+                                                        break
+                                                end
+                                        end
+                                end
+                                if best then break end
+                        end
+                end)
         end
-        local found = KL_STATE.level
+        if best then
+                KL_STATE.maxLevel = math.max(KL_STATE.maxLevel or 0, best)
+                return best
+        end
+        -- 3) quet HUD cua GAME - bo qua ScreenGui cua script, chi nhan level KHONG THAP HON da biet
+        local floorLv = math.max(KL_STATE.maxLevel or 0, KL_STATE.level or 0)
+        local found = nil
         pcall(function()
                 local i = 0
                 for _, d in ipairs(PlayerGui:GetDescendants()) do
                         i = i + 1
-                        if i > 600 then break end
-                        if d:IsA("TextLabel") and d.Visible then
+                        if i > 900 then break end
+                        if d:IsA("TextLabel") and d.Visible
+                                and not d:IsDescendantOf(ScreenGui) and not d:IsDescendantOf(FloatGui) then
                                 local t = (d.Text or ""):gsub(",", "")
-                                local m = t:match("(%d+)%s*/%s*5450") or t:match("[Ll][Vv]%.?%s*(%d+)") or t:match("[Ll]evel%s+(%d+)")
+                                local m = t:match("(%d+)%s*/%s*5450") or t:match("[Ll]evel%s*:?[Ll]?%s*(%d+)") or t:match("[Ll][Vv]%.?%s*(%d+)")
                                 if m then
                                         local n = tonumber(m)
-                                        if n and n >= 0 and n <= 5450 then
+                                        if n and n >= 0 and n <= 5450 and (found == nil or n > found) then
                                                 found = n
-                                                return
                                         end
                                 end
                         end
                 end
         end)
-        return found
+        if found and found >= floorLv then
+                KL_STATE.maxLevel = math.max(KL_STATE.maxLevel or 0, found)
+                return found
+        end
+        return nil
 end
 
 function klNorm(s)
@@ -4053,6 +4074,15 @@ function klMobLevel(model)
                         if n and n > 0 and n <= 5450 then lv = n end
                 end
         end)
+         if not lv then
+                pcall(function()
+                        local m = (model.Name or ""):match("[Ll][Vv]%.?%s*(%d+)")
+                        if m then
+                                local n = tonumber(m)
+                                if n and n > 0 and n <= 5450 then lv = n end
+                        end
+                end)
+        end
         if not lv then
                 pcall(function()
                         local i = 0
@@ -4130,7 +4160,7 @@ function klQuestNPCs()
         return out
 end
 
-function klFindQuestNPC(islandName)
+function klFindQuestNPC(islandName, mobNames)
         local list = klQuestNPCs()
         if #list == 0 then return nil end
         local lname = islandName:lower()
@@ -4141,6 +4171,12 @@ function klFindQuestNPC(islandName)
         local normIsland = klNorm(islandName)
         local expA = normIsland .. "quest"
         local expB = "quest" .. normIsland
+        -- ten quai cua dao (vd "Obsidian Seeker" khop NPC "Obsidian Seekers Quest" o Primeval Isle)
+        local mobTokens = {}
+        for _, mn in ipairs(mobNames or {}) do
+                local t = klNorm(mn)
+                if t ~= "" and #t >= 5 then table.insert(mobTokens, t) end
+        end
         local best, bestScore = nil, 0
         local myPos = root and root.Position or Vector3.new()
         for _, npc in ipairs(list) do
@@ -4148,12 +4184,20 @@ function klFindQuestNPC(islandName)
                 local nn = klNorm(npc.name)
                 local score = 0
                 if normIsland ~= "" and (nn:find(expA, 1, true) or nn:find(expB, 1, true)) then
-                        score = 120 -- khớp nguyên tên đảo + chữ quest (cả 2 mẫu tên trong game)
+                        score = 120 -- khop nguyen ten dao + chu quest (ca 2 mau ten trong game)
                 elseif n:find(lname, 1, true) then
                         score = 80
                 else
-                        for _, w in ipairs(toks) do
-                                if n:find(w, 1, true) then score = math.max(score, 40) end
+                        for _, t in ipairs(mobTokens) do
+                                if nn:find(t, 1, true) then
+                                        score = 90 -- NPC quest mang ten quai cua dao (vd Primeval Isle)
+                                        break
+                                end
+                        end
+                        if score == 0 then
+                                for _, w in ipairs(toks) do
+                                        if n:find(w, 1, true) then score = math.max(score, 40) end
+                                end
                         end
                 end
                 if score > 0 then score = score - (npc.pos - myPos).Magnitude * 0.001 end
@@ -4209,23 +4253,25 @@ function klScanIslandModel(names)
                 end
         end
         pcall(function()
-                local queue = {workspace}
-                local scanned = 0
-                local depth = 0
-                while #queue > 0 and depth < 4 and scanned < 600 do
-                        depth = depth + 1
-                        local nextQueue = {}
-                        for _, cont in ipairs(queue) do
-                                for _, m in ipairs(cont:GetChildren()) do
-                                        scanned = scanned + 1
-                                        if scanned > 600 then break end
-                                        considerModel(m)
-                                        if m:IsA("Folder") or m:IsA("Model") then table.insert(nextQueue, m) end
+                     local queue = {workspace}
+                        local scanned = 0
+                        local depth = 0
+                        while #queue > 0 and depth < 7 and scanned < 2500 do
+                                depth = depth + 1
+                                local nextQueue = {}
+                                for _, cont in ipairs(queue) do
+                                        for _, m in ipairs(cont:GetChildren()) do
+                                                if m:IsA("Folder") or m:IsA("Model") then
+                                                        scanned = scanned + 1
+                                                        if scanned > 2500 then break end
+                                                        considerModel(m)
+                                                        table.insert(nextQueue, m)
+                                                end
+                                        end
+                                        if scanned > 2500 then break end
                                 end
-                                if scanned > 600 then break end
+                                queue = nextQueue
                         end
-                        queue = nextQueue
-                end
         end)
         if best then return best, bestModel end
         return nil, nil
@@ -4237,7 +4283,7 @@ function klIslandPos(isl)
         local names = {isl.is}
         for _, a in ipairs(isl.alt or {}) do table.insert(names, a) end
         -- 1) Quest NPC của đảo (chắc chắn nhất - NPC đứng trên đảo)
-        local npc = klFindQuestNPC(isl.is)
+        local npc = klFindQuestNPC(isl.is, isl.mobs)
         if npc then
                 KL_STATE.islandPosCache[isl.is] = {at = tick(), pos = npc.pos, model = npc.model}
                 return npc.pos, npc.model
@@ -4339,7 +4385,16 @@ function klCollectMobs(mobNames, aroundPos, radius, extraContainer, desiredLv)
                 local f = workspace:FindFirstChild(fname)
                 if f then scan(f) end
         end
-        scan(extraContainer)
+             if extraContainer then
+                        pcall(function()
+                                local i = 0
+                                for _, m in ipairs(extraContainer:GetDescendants()) do
+                                        i = i + 1
+                                        if i > 800 then break end
+                                        if m:IsA("Model") then consider(m, false) end
+                                end
+                        end)
+                end
         if #list == 0 and (not KL_STATE.lastDeepScan or tick() - KL_STATE.lastDeepScan > 3) then
                 KL_STATE.lastDeepScan = tick()
                 pcall(function()
@@ -4388,9 +4443,10 @@ function klReadProgress()
         if tick() - KL_STATE.lastProgAt < 1 then return end
         KL_STATE.lastProgAt = tick()
         KL_STATE.prog = nil
-        pcall(function()
+         pcall(function()
                 for _, d in ipairs(PlayerGui:GetDescendants()) do
-                        if d:IsA("TextLabel") and d.Visible then
+                        if d:IsA("TextLabel") and d.Visible
+                                and not d:IsDescendantOf(ScreenGui) and not d:IsDescendantOf(FloatGui) then
                                 local t = d.Text or ""
                                 if #t <= 60 then
                                         local a, b = t:match("(%d+)%s*/%s*(%d+)")
@@ -4520,63 +4576,24 @@ function klFindHotbarSlot(toolName)
         return found
 end
 
--- Chọn vũ khí farm: CHÍNH XÁC theo tên tool -> nếu thất bại bấm ngầm ô hotbar 1=trái 2=kiếm 3=võ
-function klEquipWeapon(mode)
+-- ========== VŨ KHÍ: TỰ KHÓA theo vũ khí người chơi đang cầm (đã bỏ dropdown + công tắc) ==========
+-- Bật farm -> script nhìn vũ khí bạn đang cầm (hoặc vừa cầm gần đây) và giữ đúng vũ khí đó.
+function klSnapshotWeapon()
         refreshCharacter()
-        if not character or not humanoid then return end
-        local hints = mode == "kiem" and KL_SWORD_HINTS or mode == "trai" and KL_FRUIT_HINTS or KL_COMBAT_HINTS
-        local function findTool()
-                if character then
-                        for _, t in ipairs(character:GetChildren()) do
-                                if t:IsA("Tool") and klToolMatch(t.Name, hints) then return t end
-                        end
-                end
-                local bp = LocalPlayer:FindFirstChildOfClass("Backpack")
-                if bp then
-                        for _, t in ipairs(bp:GetChildren()) do
-                                if t:IsA("Tool") and klToolMatch(t.Name, hints) then return t end
-                        end
-                end
-                return nil
+        local name = nil
+        local t = character and character:FindFirstChildOfClass("Tool")
+        if t then
+                name = t.Name
+        elseif KL_STATE.lastHeld and tick() - (KL_STATE.lastHeldAt or 0) < 600 then
+                name = KL_STATE.lastHeld -- vừa cầm gần đây rồi unequip
         end
-        local function slotFor(m)
-                if m == "trai" then return 1 end
-                if m == "kiem" then return 2 end
-                return 3
+        if name ~= KL_STATE.lockName then
+                KL_STATE.vUsed = false -- đổi vũ khí -> trái được cast V lại 1 lần
         end
-        if mode == "vo" and not findTool() then
-                pcall(function() humanoid:UnequipTools() end)
-                return
-        end
-        local tool = findTool()
-        if not tool then
-                -- không tìm thấy tool đúng loại -> chọn ngầm ô balo theo cấu hình 1=trái 2=kiếm 3=võ
-                pcall(function() klPressSlot(slotFor(mode)) end)
-                if mode == "trai" and not KL_STATE.fistNoted then
-                        KL_STATE.fistNoted = true
-                        showNotice("King Legacy: không thấy trái ác quỷ trong balo, thử ô hotbar 1 hoặc đánh tay không.", false)
-                end
-                return
-        end
-        if tool.Parent == character then return end -- đã cầm đúng vũ khí
-        -- 1) equip CHÍNH XÁC qua Humanoid (đúng tool đã chọn trong balo)
-        local ok = pcall(function() humanoid:EquipTool(tool) end)
-        if ok then
-                task.wait(0.25)
-                if tool.Parent == character then return end
-        end
-        -- 2) gắn trực tiếp tool vào nhân vật
-        pcall(function() tool.Parent = character end)
-        task.wait(0.25)
-        if tool.Parent == character then return end
-        -- 3) đọc ô hotbar chứa tool này trong GUI rồi bấm ngầm đúng ô đó (chính xác hơn 1/2/3 cứng)
-        local slot = klFindHotbarSlot(tool.Name)
-        if slot then
-                klPressSlot(slot)
-                return
-        end
-        -- 4) chọn ngầm ô mặc định: 1=trái 2=kiếm 3=võ
-        klPressSlot(slotFor(mode))
+        KL_STATE.lockName = name
+        KL_STATE.lockCat = name and klToolCategory(name) or nil
+        KL_STATE.mode = (KL_STATE.lockCat == "kiem" and "kiem")
+                or (KL_STATE.lockCat == "trai" and "trai") or "vo"
 end
 
 function klCurrentMode()
@@ -4586,17 +4603,150 @@ function klCurrentMode()
         return KL_STATE.mode
 end
 
+-- Tự chọn lại ĐÚNG vũ khí đã khóa: equip theo tên tool -> bấm ngầm ô hotbar chứa tool đó
+function klReequip()
+        refreshCharacter()
+        if not character or not humanoid then return end
+        local name = KL_STATE.lockName
+        local cur = character:FindFirstChildOfClass("Tool")
+        if name then
+                if cur and cur.Name == name then return end -- đang cầm đúng vũ khí đã khóa
+                -- trái đã biến hình (nhân vật đổi dạng, không còn tool) -> đừng tự cầm lại làm mất biến hình
+                if KL_STATE.mode == "trai" and KL_STATE.vUsed and not cur then return end
+                local tool = nil
+                for _, t in ipairs(character:GetChildren()) do
+                        if t:IsA("Tool") and t.Name == name then tool = t break end
+                end
+                local bp = LocalPlayer:FindFirstChildOfClass("Backpack")
+                if not tool and bp then
+                        for _, t in ipairs(bp:GetChildren()) do
+                                if t:IsA("Tool") and t.Name == name then tool = t break end
+                        end
+                end
+                if tool then
+                        if tool.Parent ~= character then
+                                local ok = pcall(function() humanoid:EquipTool(tool) end)
+                                if ok then
+                                        task.wait(0.2)
+                                        if tool.Parent == character then return end
+                                        pcall(function() tool.Parent = character end)
+                                        task.wait(0.2)
+                                        if tool.Parent == character then return end
+                                end
+                        end
+                        local slot = klFindHotbarSlot(name)
+                        if slot then
+                                klPressSlot(slot)
+                        end
+                        return
+                end
+                -- tool không còn (bị ăn mất/đổi trái) -> bỏ khóa, đánh tay không
+                KL_STATE.lockName = nil
+                KL_STATE.lockCat = nil
+                KL_STATE.mode = "vo"
+        end
+        if cur then
+                pcall(function() humanoid:UnequipTools() end)
+        end
+end
+
 -- ========== CHIÊU: aim bằng code (không chuột), spam nhanh Z X C V E, V chỉ 1 lần khi biến hình ==========
+-- AIM 3D: quay NHÂN VẬT + CAMERA vào đúng thân quái -> chiêu đơn/thẳng cũng trúng, hết hụt
 function klAimAt(targetRoot)
         refreshCharacter()
-        if root and targetRoot and targetRoot.Parent then
-                local p = targetRoot.Position
-                local pos = root.Position
-                local look = Vector3.new(p.X, pos.Y + 1, p.Z) -- nhắm ngang vào quái, chiêu bay đúng hướng
-                if (look - pos).Magnitude > 0.5 then
-                        root.CFrame = CFrame.new(pos, look)
-                end
+        if not (root and targetRoot and targetRoot.Parent) then return end
+        local p = targetRoot.Position
+        local pos = root.Position
+        if (p - pos).Magnitude < 1 then
+                p = pos + Vector3.new(0, -1, 0)
         end
+        root.CFrame = CFrame.lookAt(pos, p)
+        pcall(function()
+                local cam = workspace.CurrentCamera
+                if cam then
+                        cam.CFrame = CFrame.lookAt(cam.CFrame.Position, p)
+                end
+        end)
+end
+
+-- Camera khóa vào quái liên tục khi farm (chiêu và click đều bay đúng hướng)
+local KL_AIM_STEP = "ThoKLAimStep"
+local function klAimBind()
+        if not KL_STATE.active then return end
+        local f = KL_STATE.face
+        if not f or not f.Parent then return end
+        pcall(function()
+                local cam = workspace.CurrentCamera
+                if cam then
+                        cam.CFrame = CFrame.lookAt(cam.CFrame.Position, f.Position)
+                end
+        end)
+end
+
+local VirtualUser = game:GetService("VirtualUser")
+
+-- Click ngầm KHÔNG hiện chuột (bồi dame thường khi dùng trái, kể cả đang biến hình)
+function klHiddenClick()
+        pcall(function()
+                VirtualUser:CaptureController()
+                local cam = workspace.CurrentCamera
+                local v = cam and cam.ViewportSize or Vector2.new(1920, 1080)
+                VirtualUser:ClickButton1(Vector2.new(v.X * 0.5, v.Y * 0.5), cam and cam.CFrame or nil)
+        end)
+end
+
+-- SỬA NÚT DI CHUYỂN/NHẢY BỊ MẤT: game khóa control khi hộp thoại quest mở quá lâu -> tự bật lại
+function klRepairControls()
+        pcall(function()
+                local pm = require(LocalPlayer:WaitForChild("PlayerScripts"):WaitForChild("PlayerModule", 10))
+                local ctrl = pm.GetControls and pm:GetControls()
+                if ctrl and ctrl.Enable then ctrl:Enable() end
+        end)
+        pcall(function()
+                game:GetService("GuiService").TouchControlsEnabled = true
+        end)
+        refreshCharacter()
+        if humanoid then
+                pcall(function()
+                        if humanoid.PlatformStand then humanoid.PlatformStand = false end
+                        humanoid.AutoRotate = true
+                        if humanoid.JumpPower == 0 and not State.jump then
+                                humanoid.UseJumpPower = true
+                                humanoid.JumpPower = 50
+                        end
+                        if humanoid.WalkSpeed == 0 and not State.speed then
+                                humanoid.WalkSpeed = 16
+                        end
+                        humanoid:SetStateEnabled(Enum.HumanoidStateType.Jumping, true)
+                        humanoid:SetStateEnabled(Enum.HumanoidStateType.Running, true)
+                        humanoid:SetStateEnabled(Enum.HumanoidStateType.Freefall, true)
+                end)
+        end
+end
+
+-- Tự đóng hộp thoại quest còn mở (hộp thoại mở là lý do game khóa nút di chuyển/nhảy)
+function klCloseDialog()
+        pcall(function()
+                for _, d in ipairs(PlayerGui:GetDescendants()) do
+                        if d:IsA("GuiButton") and d.Visible
+                                and not d:IsDescendantOf(ScreenGui) and not d:IsDescendantOf(FloatGui) then
+                                local hay = ((d.Text or "") .. " " .. (d.Name or "")):lower()
+                                if hay:find("close", 1, true) or hay:find("cancel", 1, true)
+                                        or hay:find("đóng", 1, true) or hay:find("thoat", 1, true)
+                                        or hay:find("thoát", 1, true) then
+                                        local conns = nil
+                                        if getconnections then
+                                                conns = getconnections(d.MouseButton1Click) or getconnections(d.Activated)
+                                        end
+                                        if conns then
+                                                for _, cn in ipairs(conns) do
+                                                        pcall(function() cn:Fire() end)
+                                                end
+                                        end
+                                end
+                        end
+                end
+        end)
 end
 
 -- Cast V đúng 1 lần để biến hình (chỉ chế độ Trái + bật kĩ năng)
@@ -4618,7 +4768,7 @@ function klCastVOnce()
                         local vim = game:GetService("VirtualInputManager")
                         vim:SendKeyEvent(false, Enum.KeyCode.V, false, game)
                 end)
-                showNotice("King Legacy: đã cast V 1 lần để biến hình, từ giờ chỉ spam Z X C E.", true)
+                showNotice("Đã cast V 1 lần (biến hình), từ giờ chỉ spam Z X C E.", true)
         end)
 end
 
@@ -4657,6 +4807,9 @@ function klAttackOnce()
         local tool = character and character:FindFirstChildOfClass("Tool")
         if tool then
                 pcall(function() tool:Activate() end)
+        end
+        if mode == "trai" then
+                klHiddenClick() -- click ngầm không hiện chuột, bồi dame thêm
         end
 end
 
@@ -4771,7 +4924,8 @@ function klAcceptQuest(npc)
                         end
                 end
         end)
-        KL_STATE.freezeAt = nil
+         KL_STATE.freezeAt = nil
+        klCloseDialog() -- đóng hộp thoại quest để game không khóa nút di chuyển/nhảy
         task.wait(0.25)
         klReadProgress()
         return KL_STATE.prog ~= nil
@@ -4842,7 +4996,7 @@ function klSafeRetreat()
 	KL_STATE.retreatUntil = tick() + 150
 	if tick() - KL_STATE.hpNoticeAt > 8 then
 		KL_STATE.hpNoticeAt = tick()
-		showNotice("King Legacy: máu yếu -> bay lên giữ khoảng cách an toàn, hồi đủ sẽ tự xuống farm tiếp.", true)
+		showNotice("Máu yếu -> bay lên né, hồi đủ sẽ tự xuống farm tiếp.", true)
 	end
 	while KL_STATE.active and KL_STATE.hpGuard and KL_STATE.hpMode == "up" do
 		refreshCharacter()
@@ -4894,17 +5048,11 @@ function klFightTarget(target, mobNames)
 				KL_STATE.dodgeUntil = now + 0.4
 			end
 		end
-		-- giữ đúng vũ khí đã chọn (nếu bị đổi sẽ tự chọn lại)
-		if now - KL_STATE.lastWeaponSwitch > 4 then
-			KL_STATE.lastWeaponSwitch = now
-			local mode = klCurrentMode()
-			local t = character and character:FindFirstChildOfClass("Tool")
-			if mode == "vo" then
-				if t and klToolCategory(t.Name) ~= "vo" then klEquipWeapon(mode) end
-			else
-				if not t or klToolCategory(t.Name) ~= mode then klEquipWeapon(mode) end
-			end
-		end
+                      -- giữ đúng vũ khí đã khóa (bị đổi là tự chọn lại)
+                        if now - KL_STATE.lastWeaponSwitch > 4 then
+                                KL_STATE.lastWeaponSwitch = now
+                                klReequip()
+                        end
 		-- spam chiêu NHANH theo chu kỳ chỉnh được (Z X C V E, V auto bỏ qua nếu trái đã biến hình)
 		if KL_STATE.skillsOn and now - KL_STATE.lastSkillCast > KL_STATE.skillCd then
 			KL_STATE.lastSkillCast = now
@@ -4938,11 +5086,18 @@ function klFarmLoop()
 				task.wait(0.5)
 				refreshCharacter()
 			end
-			if not KL_STATE.active then break end
-			task.wait(0.4)
-		end
-		KL_STATE.level = klGetLevel()
-		local picked, pickedPos, pickedModel = nil, nil, nil
+                     if not KL_STATE.active then break end
+                        task.wait(0.4)
+                end
+                -- hồi sinh xong: cầm lại vũ khí đã khóa + cast V lại nếu dùng trái
+                klReequip()
+                klCastVOnce()
+                local lvNew = klGetLevel()
+                if lvNew and lvNew ~= KL_STATE.level then
+                        KL_STATE.level = lvNew
+                        KL_STATE.maxLevel = math.max(KL_STATE.maxLevel or 0, lvNew)
+                end
+                local picked, pickedPos, pickedModel = nil, nil, nil
 		for _, isl in ipairs(klIslandOrder(KL_STATE.level)) do
 			if tick() > (KL_STATE.skipUntil[isl.is] or 0) then
 				local pos, model = klIslandPos(isl)
@@ -4960,10 +5115,10 @@ function klFarmLoop()
 			local island = picked
 			KL_STATE.islandText = island.is
 			KL_STATE.islandModel = pickedModel
-			KL_STATE.status = "TP tới đảo: " .. island.is .. " (Lv" .. island.lv[1] .. "-" .. island.lv[2] .. ")"
+			KL_STATE.status = "TP tới đảo: " .. island.is .. " (" .. island.lv[1] .. "-" .. island.lv[2] .. ")"
 			klTP(pickedPos + Vector3.new(0, math.max(KL_STATE.height, 14), 0))
 			task.wait(0.3)
-			local npc = klFindQuestNPC(island.is) or klNearestQuestNPC(pickedPos, 1500)
+			local npc = klFindQuestNPC(island.is, island.mobs) or klNearestQuestNPC(pickedPos, 1500)
 			KL_STATE.prog = nil
 			local questOk = false
 			if npc then
@@ -4981,24 +5136,30 @@ function klFarmLoop()
 			local acceptAt, reaccepts, skip = tick(), 0, false
 			while KL_STATE.active do
 				refreshCharacter()
-				if not root or not humanoid or humanoid.Health <= 0 then break end
-				-- Yếu máu -> nhường luân phiên cho cơ chế giữ khoảng cách an toàn
+                     if not root or not humanoid or humanoid.Health <= 0 then break end
+                        -- tự sửa nút di chuyển/nhảy bị game khóa (hộp thoại quest...)
+                        if tick() - KL_STATE.repairAt > 8 then
+                                KL_STATE.repairAt = tick()
+                                klRepairControls()
+                        end
+                        -- Yếu máu -> nhường luân phiên cho cơ chế giữ khoảng cách an toàn
 				if klHpTooLow() then
 					klSafeRetreat()
 					acceptAt = tick()
 					if not KL_STATE.active then break end
 				end
-				local lvNow = klGetLevel()
-				if lvNow > 0 and lvNow ~= KL_STATE.level then
-					KL_STATE.level = lvNow
-					break
-				end
+                     local lvNow = klGetLevel()
+                        if lvNow and lvNow > (KL_STATE.level or 0) then
+                                KL_STATE.level = lvNow
+                                KL_STATE.maxLevel = math.max(KL_STATE.maxLevel or 0, lvNow)
+                                break
+                        end
 				klReadProgress()
 				if KL_STATE.prog and KL_STATE.prog.cur >= KL_STATE.prog.need then break end
 				if tick() - acceptAt > 180 then break end
 				if not questOk and reaccepts < 3 and tick() - acceptAt > 40 then
 					reaccepts = reaccepts + 1
-					npc = klFindQuestNPC(island.is) or klNearestQuestNPC(pickedPos, 1500)
+					npc = klFindQuestNPC(island.is, island.mobs) or klNearestQuestNPC(pickedPos, 1500)
 					if npc then
 						KL_STATE.status = "Nhận lại quest: " .. npc.name
 						questOk = klAcceptQuest(npc) == true
@@ -5014,7 +5175,7 @@ function klFarmLoop()
 					if tick() - acceptAt > 55 then skip = true end
 					task.wait(1.2)
 				else
-					KL_STATE.status = "Đánh: " .. target.name .. (klMobLevel(target.model) and (" (Lv" .. klMobLevel(target.model) .. ")") or "")
+					KL_STATE.status = "Đánh: " .. target.name .. (klMobLevel(target.model) and (" (cấp " .. klMobLevel(target.model) .. ")") or "")
 					local r, gotKill = klFightTarget(target, mobNames)
 					if gotKill then KL_STATE.kills = KL_STATE.kills + 1 end
 					if r == "stuck" then KL_STATE.stuck[target.name] = tick() + 10 end
@@ -5036,27 +5197,29 @@ function klFarmLoop()
 end
 
 function klStopFarm()
-	KL_STATE.active = false
-	KL_STATE.hpMode = "farm"
-	KL_STATE.freezeAt = nil
-	KL_STATE.retreatPos = nil
-	if KL_STATE.moveConn then KL_STATE.moveConn:Disconnect() KL_STATE.moveConn = nil end
-	if KL_STATE.loopThread then pcall(function() task.cancel(KL_STATE.loopThread) end) KL_STATE.loopThread = nil end
-	refreshCharacter()
-	if humanoid then
-		pcall(function()
-			humanoid:SetStateEnabled(Enum.HumanoidStateType.FallingDown, true)
-			humanoid:SetStateEnabled(Enum.HumanoidStateType.Ragdoll, true)
-			humanoid:SetStateEnabled(Enum.HumanoidStateType.PlatformStanding, true)
-			humanoid:ChangeState(Enum.HumanoidStateType.GettingUp)
-		end)
-	end
-	KL_STATE.anchor = nil
-	KL_STATE.face = nil
-	KL_STATE.status = "TẮT"
-	KL_STATE.islandText = "-"
-	KL_STATE.questText = "-"
-	showNotice("King Legacy: đã tắt auto farm.", false)
+        KL_STATE.active = false
+        KL_STATE.hpMode = "farm"
+        KL_STATE.freezeAt = nil
+        KL_STATE.retreatPos = nil
+        pcall(function() RunService:UnbindFromRenderStep(KL_AIM_STEP) end)
+        if KL_STATE.moveConn then KL_STATE.moveConn:Disconnect() KL_STATE.moveConn = nil end
+        if KL_STATE.loopThread then pcall(function() task.cancel(KL_STATE.loopThread) end) KL_STATE.loopThread = nil end
+        refreshCharacter()
+        if humanoid then
+                pcall(function()
+                        humanoid:SetStateEnabled(Enum.HumanoidStateType.FallingDown, true)
+                        humanoid:SetStateEnabled(Enum.HumanoidStateType.Ragdoll, true)
+                        humanoid:SetStateEnabled(Enum.HumanoidStateType.PlatformStanding, true)
+                        humanoid:ChangeState(Enum.HumanoidStateType.GettingUp)
+                end)
+        end
+        KL_STATE.anchor = nil
+        KL_STATE.face = nil
+        KL_STATE.status = "TẮT"
+        KL_STATE.islandText = "-"
+        KL_STATE.questText = "-"
+        klRepairControls() -- trả lại nút di chuyển/nhảy cho người chơi
+        showNotice("King Legacy: đã tắt farm.", false)
 end
 
 function klStartFarm()
@@ -5066,66 +5229,63 @@ function klStartFarm()
 		showNotice("Chưa có nhân vật.", false)
 		return false
 	end
-	KL_STATE.active = true
-	KL_STATE.kills = 0
-	KL_STATE.fistNoted = false
-	KL_STATE.hpMode = "farm"
-	KL_STATE.freezeAt = nil
-	KL_STATE.retreatPos = nil
-	-- chỉ cast V 1 LẦN khi BẬT farm với trái mới (đổi qua lại farm thì không cast nữa để giữ biến hình)
-	if KL_STATE.mode ~= KL_STATE.lastVMode then
-		KL_STATE.vUsed = false
-		KL_STATE.lastVMode = KL_STATE.mode
-	end
-	klEquipWeapon(klCurrentMode())
-	klCastVOnce()
-	pcall(function()
-		humanoid:SetStateEnabled(Enum.HumanoidStateType.FallingDown, false)
-		humanoid:SetStateEnabled(Enum.HumanoidStateType.Ragdoll, false)
-		humanoid:SetStateEnabled(Enum.HumanoidStateType.PlatformStanding, false)
-	end)
-	KL_STATE.moveConn = RunService.Heartbeat:Connect(klMover)
-	KL_STATE.loopThread = task.spawn(klFarmLoop)
-	if not KL_STATE.cleanupAdded then
-		KL_STATE.cleanupAdded = true
-		addCleanup(function() klStopFarm() end)
-	end
-	showNotice("King Legacy: đã bật farm - đảo theo LEVEL chính xác, spam Z X C V E nhanh, trái biến hình chỉ cast V 1 lần.", true)
-	return true
+       KL_STATE.active = true
+        KL_STATE.kills = 0
+        KL_STATE.hpMode = "farm"
+        KL_STATE.freezeAt = nil
+        KL_STATE.retreatPos = nil
+        -- TỰ KHÓA vũ khí đang cầm (không cần chọn gì trong script)
+        klSnapshotWeapon()
+        klCastVOnce()
+        klRepairControls()
+        pcall(function()
+                RunService:UnbindFromRenderStep(KL_AIM_STEP)
+                RunService:BindToRenderStep(KL_AIM_STEP, Enum.RenderPriority.Camera.Value + 1, klAimBind)
+        end)
+        KL_STATE.moveConn = RunService.Heartbeat:Connect(klMover)
+        KL_STATE.loopThread = task.spawn(klFarmLoop)
+        if not KL_STATE.cleanupAdded then
+                KL_STATE.cleanupAdded = true
+                addCleanup(function() klStopFarm() end)
+        end
+        showNotice("King Legacy: đã bật farm (vũ khí: " .. (KL_STATE.lockName or "tay không") .. ").", true)
+        return true
 end
 
--- ========== TỰ CHỌN LẠI VŨ KHÍ ĐÃ CHỌN KHI BỊ ĐỔI ==========
+-- ========== TỰ GIỮ VŨ KHÍ ĐÃ KHÓA (đang farm mà bị đổi là tự chọn lại) ==========
+local function klTrackTool(child)
+        if child:IsA("Tool") then
+                KL_STATE.lastHeld = child.Name
+                KL_STATE.lastHeldAt = tick()
+        end
+end
+
 local function klOnToolEquipped(child)
-	if not child:IsA("Tool") then return end
-	if not KL_STATE.active or not KL_STATE.weaponLock then return end
-	if tick() - KL_STATE.lastReequip < 1.2 then return end
-	local mode = klCurrentMode()
-	local cat = klToolCategory(child.Name)
-	local ok = false
-	if mode == "vo" then
-		ok = (cat == nil or cat == "vo") -- tay không hoặc fighting style là hợp lệ
-	else
-		ok = (cat == mode)
-	end
-	if not ok then
-		task.delay(0.45, function()
-			if not KL_STATE.active or not KL_STATE.weaponLock then return end
-			refreshCharacter()
-			if not character then return end
-			local cur = character:FindFirstChildOfClass("Tool")
-			if cur and cur == child then
-				KL_STATE.lastReequip = tick()
-				KL_STATE.status = "Tự chọn lại vũ khí farm: " .. mode
-				klEquipWeapon(klCurrentMode())
-			end
-		end)
-	end
+        klTrackTool(child)
+        if not child:IsA("Tool") then return end
+        if not KL_STATE.active then return end
+        if tick() - KL_STATE.lastReequip < 1.2 then return end
+        local name = KL_STATE.lockName
+        if name and child.Name ~= name then
+                task.delay(0.5, function()
+                        if not KL_STATE.active then return end
+                        refreshCharacter()
+                        if not character then return end
+                        local cur = character:FindFirstChildOfClass("Tool")
+                        if cur and cur == child then
+                                KL_STATE.lastReequip = tick()
+                                KL_STATE.status = "Tự chọn lại vũ khí: " .. name
+                                klReequip()
+                        end
+                end)
+        end
 end
 
 LocalPlayer.CharacterAdded:Connect(function(char)
-	char.ChildAdded:Connect(function(child)
-		pcall(function() klOnToolEquipped(child) end)
-	end)
+        KL_STATE.vUsed = false -- hồi sinh là mất biến hình -> cho cast V lại 1 lần
+        char.ChildAdded:Connect(function(child)
+                pcall(function() klOnToolEquipped(child) end)
+        end)
 end)
 do
 	local curChar = LocalPlayer.Character
@@ -5137,7 +5297,7 @@ do
 end
 
 -- ========== GIAO DIỆN TAB KING LEGACY ==========
-klFarmToggle = createToggle(KL_STATE.page, "Tự động cày level 1 - 5450", "Công tắc bật/tắt farm: chọn đảo ĐÚNG theo LEVEL -> nhận quest (cả mẫu 'Quest <Đảo> 1' và '<Đảo> Quest') -> gom quái -> spam chiêu Z X C V E nhanh + đánh không chuột ảo -> né boss. Yếu máu tự bay lên né, hồi máu tự xuống.", false, function(value)
+klFarmToggle = createToggle(KL_STATE.page, "Tự động cày level 1 - 5450", "Bật/tắt farm: đảo đúng level, tự nhận quest, spam chiêu, yếu máu tự né.", false, function(value)
 	if value then
 		if not klStartFarm() then klFarmToggle.SetSilent(false) end
 	else
@@ -5145,46 +5305,38 @@ klFarmToggle = createToggle(KL_STATE.page, "Tự động cày level 1 - 5450", "
 	end
 end, 2)
 
-klCreateDropdown(KL_STATE.page, "Vũ khí farm", "Chọn vũ khí farm: võ tay không, kiếm hoặc trái ác quỷ. Chọn CHÍNH XÁC theo tên tool trong balo; nếu thất bại mới bấm ngầm ô hotbar (1=trái 2=kiếm 3=võ).", KL_MODES, 1, function(mode)
-	KL_STATE.mode = mode
-	KL_STATE.vUsed = false -- đổi vũ khí -> nếu chọn trái thì cho biến hình lại 1 lần
-	KL_STATE.lastVMode = mode
-	if KL_STATE.active then klEquipWeapon(mode) end
+-- (bản cũ có dropdown "Vũ khí farm" + công tắc khóa vũ khí -> đã bỏ: script tự khóa
+--  theo vũ khí bạn đang cầm khi bật farm, bị đổi giữa chừng là tự chọn lại)
+
+createToggle(KL_STATE.page, "Dùng kĩ năng khi farm", "Spam chiêu vào đúng quái. Trái: V cast 1 lần để biến hình.", false, function(value)
+        KL_STATE.skillsOn = value
+        if value and KL_STATE.active then klCastVOnce() end
 end, 3)
 
-createToggle(KL_STATE.page, "Tự chọn lại vũ khí đã chọn", "Đang farm mà bấm/nhặt nhầm sang vũ khí khác thì script tự chọn lại đúng vũ khí đang farm (chính xác theo tool, dự phòng ô hotbar 1/2/3).", true, function(value)
-	KL_STATE.weaponLock = value
-end, 4)
+KL_STATE.skillKeys = klOptionRow(KL_STATE.page, "Kĩ năng (Z X C V E)", "Chọn phím kĩ năng sẽ tự cast.", KL_SKILL_ORDER, KL_STATE.skillKeys, 4, 34)
 
-createToggle(KL_STATE.page, "Dùng kĩ năng khi farm", "Vừa đánh thường vừa spam kĩ năng vào ĐÚNG quái (aim bằng code, KHÔNG dùng chuột ảo). Ở chế độ Trái: cast V đúng 1 lần để biến hình rồi chỉ spam Z X C E.", false, function(value)
-	KL_STATE.skillsOn = value
-	if value and KL_STATE.active then klCastVOnce() end
+createSlider(KL_STATE.page, "Khoảng cách bay từ mặt đất", "Độ cao đứng khi farm (1-400).", 1, 400, KL_STATE.height, function(value)
+        KL_STATE.height = value
 end, 5)
 
-KL_STATE.skillKeys = klOptionRow(KL_STATE.page, "Kĩ năng (Z X C V E)", "Chọn phím kĩ năng sẽ tự cast. Ở chế độ Trái, V chỉ cast 1 lần để biến hình rồi tự bỏ qua (không tắt biến hình).", KL_SKILL_ORDER, KL_STATE.skillKeys, 6, 34)
+createToggle(KL_STATE.page, "Tự động giữ khoảng cách an toàn khi yếu máu", "Yếu máu tự bay lên né, hồi máu tự xuống farm tiếp.", true, function(value)
+        KL_STATE.hpGuard = value
+        if not value then
+                KL_STATE.hpMode = "farm"
+                KL_STATE.retreatPos = nil
+        end
+end, 6)
 
-createSlider(KL_STATE.page, "Khoảng cách bay từ mặt đất", "Độ cao đứng khi farm (1 - 400). Cao = an toàn, thấp = đánh thường trúng tốt hơn. Script tự hạ thấp lúc cận chiến.", 1, 400, KL_STATE.height, function(value)
-	KL_STATE.height = value
+createSlider(KL_STATE.page, "Ngưỡng máu yếu (20 - 70%)", "Máu dưới ngưỡng này thì bay lên né (mặc định 40%).", 20, 70, KL_STATE.hpThreshold, function(value)
+        KL_STATE.hpThreshold = value
 end, 7)
 
-createToggle(KL_STATE.page, "Tự động giữ khoảng cách an toàn khi yếu máu", "Máu tụt dưới ngưỡng -> tự bay lên 1 khoảng cao né đòn chờ hồi máu; hồi mức an toàn (ngưỡng + 15%) -> tự hạ xuống farm tiếp. Nhận quest / gom quái / đánh / hồi máu luân phiên nhường nhau tự động.", true, function(value)
-	KL_STATE.hpGuard = value
-	if not value then
-		KL_STATE.hpMode = "farm"
-		KL_STATE.retreatPos = nil
-	end
+createSlider(KL_STATE.page, "Tốc độ spam chiêu (giây)", "Giây cast lại chuỗi chiêu (Z X C E).", 1, 3, KL_STATE.skillCd, function(value)
+        KL_STATE.skillCd = value
 end, 8)
 
-createSlider(KL_STATE.page, "Ngưỡng máu yếu (20 - 70%)", "Máu dưới % này thì tự bay lên giữ khoảng cách an toàn. Mặc định 40%, tối đa 70%.", 20, 70, KL_STATE.hpThreshold, function(value)
-	KL_STATE.hpThreshold = value
-end, 9)
-
-createSlider(KL_STATE.page, "Tốc độ spam chiêu (giây)", "Bao nhiêu giây cast lại chuỗi chiêu Z X C V E. Mặc định 1s (spam nhanh), giữa các phím chỉ cách nhau 0.12s.", 1, 3, KL_STATE.skillCd, function(value)
-	KL_STATE.skillCd = value
-end, 10)
-
 klStatus = Instance.new("Frame")
-klStatus.LayoutOrder = 11
+klStatus.LayoutOrder = 9
 klStatus.Size = UDim2.new(1, 0, 0, 74)
 klStatus.BackgroundColor3 = Color3.fromRGB(8, 29, 58)
 klStatus.BackgroundTransparency = 0.2
@@ -5201,7 +5353,7 @@ klL2.Size = UDim2.new(1, -24, 0, 32)
 klL2.TextWrapped = true
 
 klNote = Instance.new("Frame")
-klNote.LayoutOrder = 12
+klNote.LayoutOrder = 10
 klNote.Size = UDim2.new(1, 0, 0, 88)
 klNote.BackgroundColor3 = Color3.fromRGB(8, 29, 58)
 klNote.BackgroundTransparency = 0.45
@@ -5209,7 +5361,7 @@ klNote.BorderSizePixel = 0
 klNote.Parent = KL_STATE.page
 addCorner(klNote, 8)
 addStroke(klNote, Color3.fromRGB(31, 84, 140), 0.8, 1)
-klNoteText = addText(klNote, "Dữ liệu đảo/quest theo wiki King Legacy (cập nhật Update 11/2026): Primeval Isle là đảo 5000-5450; Luma Grove, Lavahold Prison và các đảo Dungeon được TỰ BỎ QUA vì không có quái thường. Quest cho ít XP nếu bạn cao hơn level quest 200+. Mở khóa Sea 2: nói chuyện Traveler ở War Island (Lv2250, cần Map). Mở khóa Sea 3: nói chuyện The Squid rồi đánh Kraken Tentacle (Lv4000+).", 9, Enum.Font.Gotham, MUTED)
+klNoteText = addText(klNote, "Dữ liệu đảo/quest theo wiki King Legacy (cap 5450). Đảo Dungeon và đảo phụ tự bỏ qua. Nên farm quest đúng level bạn, cao hơn 200+ level thì XP rất ít. Mở khóa Sea 2: nói chuyện Traveler ở War Island (cần Map). Mở khóa Sea 3: nói chuyện The Squid rồi đánh Kraken Tentacle.", 9, Enum.Font.Gotham, MUTED)
 klNoteText.Position = UDim2.fromOffset(12, 8)
 klNoteText.Size = UDim2.new(1, -24, 1, -16)
 klNoteText.TextWrapped = true
@@ -5219,7 +5371,7 @@ task.spawn(function()
 	while ScreenGui.Parent do
 		klL1.Text = "Trạng thái: " .. (KL_STATE.active and "BẬT" or "TẮT") .. " — " .. KL_STATE.status
 		klL1.TextColor3 = KL_STATE.active and GREEN or RED
-		klL2.Text = string.format("Level: %s • Máu: %d%% • Đảo: %s • Quest: %s • Đã giết: %d quái", KL_STATE.level > 0 and tostring(KL_STATE.level) or "?", math.floor(klHpPercent()), KL_STATE.islandText, KL_STATE.questText, KL_STATE.kills)
+		klL2.Text = string.format("Level: %s • Máu: %d%% • Vũ khí: %s • Đảo: %s • Quest: %s • Đã giết: %d", KL_STATE.level > 0 and tostring(KL_STATE.level) or "?", math.floor(klHpPercent()), KL_STATE.lockName or "tay không", KL_STATE.islandText, KL_STATE.questText, KL_STATE.kills)
 		task.wait(0.5)
 	end
 end)
