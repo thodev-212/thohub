@@ -1,6 +1,72 @@
+--[[========================================================================
+    AUTO FARM EVENT GIÁNG SINH - SANTA / ỐNG KHÓI  (v2.0.0)
+    Dành cho executor Roblox (Delta, Fluxus, Synapse, Wave, ...).
+
+    THAY ĐỔI v2.0.0 (theo phản hồi + cơ chế sự kiện thật):
+      * FIX bay: bỏ hẳn tween dài (nguyên nhân "bay tít lên trời"). Bay mới =
+        dịch chuyển từng chặng ngắn (80 studs lên / 250 studs ngang / 50 hạ),
+        có trần độ cao tuyệt đối + luôn chốt tới nơi bằng teleport ép.
+        -> KHÔNG THỂ bay lên trời vô hạn nữa.
+      * FIX quả cầu thu nhỏ: chuyển lên góc PHẢI trên màn hình (không đè
+        nút di chuyển / nút nhảy của điện thoại).
+      * FIX vào ống khói: đứng NGAY ĐỈNH ống khói (đúng cơ chế "rơi xuống
+        ống khói") -> chạm trigger -> bấm prompt nếu có -> tự rơi xuống lòng
+        ống khói nếu không có prompt.
+      * FIX bật ON khi đang ở TRONG NHÀ: script phát hiện đang trong nhà
+        (vòng tròn trắng + prompt Interact) và làm tiếp nhiệm vụ, KHÔNG tự
+        ý dịch chuyển đi đâu hết.
+      * NHIỆM VỤ TRONG NHÀ theo đúng 11 loại nhà của sự kiện ( xem bảng
+        bên dưới ), tín hiệu hoàn thành = dòng chữ
+        "All done here! Head back up the chimney."
+
+    QUY TẮC CHUNG (cứng trong logic):
+      Rơi xuống ống khói -> đi tới VÒNG TRẮNG trên sàn -> bấm INTERACT
+      -> làm mini-task -> chờ chữ "All done here! Head back up the chimney."
+      -> LEO NGƯỢC ỐNG KHÓI ra ngoài.
+
+    BẢNG 11 NHÀ (script tự nhận diện & xử lý):
+      1  Fruit Spinner Stall ..... vòng trắng + trao quà trực tiếp
+      2  Father Tyrant ........... trao quà -> biến thể NÉ ĐÒN sinh tồn /
+                                   biến thể ĐÁNH BẠI (melee)
+      3  Stone Mygame ............ trao quà -> né xiềng xích (di chuyển /
+                                   lơ lửng liên tục) đến hết giờ
+      4  The Snow House .......... trao quà -> hạ 3 người tuyết
+      5  Zer0's Lab .............. trao quà -> hòa bình (xong ngay) hoặc
+                                   hạ Zer0 khi ông ta uống potion
+      6  Two Bandits ............. trao quà -> hạ 2 tên cướp (Lv.2650)
+      7  Luxury Boat Dealer ...... đại bác bắn trúng dấu X trên quả cầu
+                                   tuyết đúng 3 phát -> quay lại chốt đơn
+      8  Blox Fruit Dealer ....... trao quà -> giấy gói: xong ngay / than
+                                   đá: hạ 2 Shipment Guards (Lv.2650)
+      9  Rich Man ................ tương tác BÌNH HOA trước -> mới đặt quà
+                                   vào vòng trắng
+      10 Elves at Break Table .... nói chuyện Jingle + trao quà trực tiếp
+      11 Chimney Inspector ....... thoại -> chọn "Special delivery! One
+                                   present." -> đóng dấu APPROVED
+
+    CHỐNG LỖI / CHỐNG TREO:
+      - Mọi bước chờ đều có timeout; không có vòng lặp vô hạn.
+      - pcall bao toàn bộ chu kỳ; lỗi lặp 10 lần liên tiếp thì tự tắt.
+      - Chết => đợi hồi sinh rồi tự chạy tiếp. Anti-AFK tự động.
+      - Chạy lại script không bị trùng GUI / trùng vòng lặp.
+
+    CẢNH BÁO: Dùng script auto có thể trái quy định của game - tự cân nhắc rủi ro.
+========================================================================]]
+
+--========================================================================
+-- 0) DỌN BẢN CŨ (chạy lại script không bị trùng)
+--========================================================================
+pcall(function()
+    if getgenv and getgenv().AF_XMAS_Stop then
+        getgenv().AF_XMAS_Stop("Nạp bản script mới - tự dừng bản cũ.")
+    end
+end)
+
+--========================================================================
+-- 1) SERVICES
+--========================================================================
 local Players          = game:GetService("Players")
 local RunService       = game:GetService("RunService")
-local TweenService     = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local StarterGui       = game:GetService("StarterGui")
 local Workspace        = game:GetService("Workspace")
@@ -18,68 +84,85 @@ end
 
 math.randomseed(os.time())
 
+--========================================================================
+-- 2) CONFIG - mọi thông số chỉnh tại đây
+--========================================================================
 local CONFIG = {
     -- [GUI]
     GuiName      = "AF_XmasEvent_Gui",
     HotkeyToggle = Enum.KeyCode.RightControl,
 
-    -- [Di chuyển / bay]
-    FlySpeed       = 330,        -- studs/giây
-    FlyAltitude    = 130,        -- độ cao bay vượt địa hình / biển
-    FlyTimeoutFar  = 240,        -- giây tối đa cho đường bay xa
-    FlyTimeoutNear = 60,         -- giây tối đa cho đường bay ngắn
+    -- [Di chuyển - Bay từng chặng ngắn, KHÔNG dùng tween dài]
+    FlyTransitAltitude = 120,  -- độ cao bay ngang khi đường xa (so với đích)
+    FlyStepUp          = 80,   -- mỗi bước leo cao tối đa (studs)
+    FlyStepHoriz       = 250,  -- mỗi bước bay ngang tối đa (studs)
+    FlyStepDelay       = 0.07, -- nghỉ giữa các bước (giây)
+    FlyArriveDist      = 12,   -- khoảng cách coi như đã tới nơi
+    FlyTimeoutFar      = 240,  -- giây tối đa cho đường bay xa
+    FlyTimeoutNear     = 60,   -- giây tối đa cho đường bay ngắn
 
     -- [Điều kiện tham gia sự kiện (tự kiểm chứng)]
-    MinLevel = 1,                -- level tối thiểu; nếu không đọc được level thì bỏ qua
+    MinLevel = 1,
 
     -- [Cơ chế ống khói]
-    MaxChimneysPerCycle = 8,     -- tối đa 8 ống khói mỗi lượt Santa
-    EnterTimeout        = 18,    -- giây chờ xác nhận "đã vào trong nhà"
-    EnterRetry          = 2,     -- số lần thử chui vào mỗi ống khói
-    RoomTaskTimeout     = 240,   -- giây tối đa làm nhiệm vụ trong 1 nhà
-    RoomScanRadius      = 200,   -- bán kính quét đại bác / Zioles trong nhà
-    RoomEnemyRadius     = 90,    -- bán kính nhận diện NPC cần đánh quanh người
-    MaxExtraPrompts     = 4,     -- số lần thử bấm prompt lạ (nhiệm vụ đặc biệt)
+    MaxChimneysPerCycle = 8,   -- tối đa 8 ống khói mỗi lượt Santa
+    EnterTimeout        = 15,
+    EnterRetry          = 3,   -- số lần thử chui vào mỗi ống khói
+    RoomTaskTimeout     = 240, -- giây tối đa làm nhiệm vụ trong 1 nhà
+    RoomScanRadius      = 120, -- bán kính quét đại bác / vòng trắng trong nhà
+    RoomEnemyRadius     = 70,  -- bán kính nhận diện NPC cần đánh quanh người
+    MaxExtraPrompts     = 4,   -- số lần thử bấm prompt lạ (nhiệm vụ đặc biệt)
+
+    -- [Né đòn / sinh tồn (Father Tyrant biến thể 1, Stone Mygame)]
+    DodgeMaxSec = 20,          -- mỗi đợt né tối đa (lặp lại đến khi xong)
 
     -- [Cooldown sự kiện]
-    CooldownMinSec = 15 * 60,    -- đợi tối thiểu 15 phút
-    CooldownMaxSec = 25 * 60,    -- đợi tối đa 25 phút
+    CooldownMinSec = 15 * 60,
+    CooldownMaxSec = 25 * 60,
 
     -- [Chiến đấu - Melee]
     MeleeKeywords  = {"combat", "melee", "fist", "blackleg", "black leg", "superhuman",
                       "electric", "deathstep", "sharkman", "dragon", "godhuman", "sanguine"},
-    AttackInterval = 0.22,       -- giây giữa mỗi cú M1
-    HoverHeight    = 5,          -- độ cao lơ lửng trên đầu NPC khi đánh
+    AttackInterval = 0.22,
+    HoverHeight    = 5,
 
-    -- [Đại bác]
-    CannonShots   = 3,           -- bắn đúng 3 phát để cứu NPC trong lọ
-    CannonShotGap = 1.6,         -- giây nghỉ giữa 2 phát
+    -- [Đại bác (Luxury Boat Dealer): bắn dấu X trên quả cầu tuyết 3 phát]
+    CannonShots   = 3,
+    CannonShotGap = 1.6,
 
-    -- [Zioles / Gacha]
-    GachaTimeout = 120,          -- giây tối đa đợi kết quả gacha
+    -- [Zioles / Gacha (nếu gặp)]
+    GachaTimeout = 120,
 
-    -- [Từ khóa nhận diện đối tượng] (viết thường, không dấu, không cần đúng 100%)
+    -- [Từ khóa nhận diện đối tượng] (viết thường, không dấu)
     SantaKeywords        = {"santa", "claws", "noel", "xmas"},
-    IslandKeywords       = {"xmas", "christmas", "winter", "snow", "noel", "frost", "ice"},
-    ChimneyKeywords      = {"chimney", "ongkhoi", "smokestack", "smoke"},
+    IslandKeywords       = {"xmas", "christmas", "winter", "snow", "noel", "frost"},
+    ChimneyKeywords      = {"chimney", "ongkhoi", "smokestack"},
     ExitKeywords         = {"fireplace", "exit", "leave", "outside"},
     CannonKeywords       = {"cannon", "daibac", "artillery"},
-    JarTargetKeywords    = {"bottle", "jar", "glass", "cage", "hostage", "pirate"},
-    GachaKeywords        = {"zioles", "gacha", "dealer", "trader"},
+    GlobeKeywords        = {"snowglobe", "snow globe", "globe", "snowball"},
+    MarkKeywords         = {"xmark", "redx", "mark", "target", "glass"},
+    JarTargetKeywords    = {"bottle", "jar", "cage", "hostage"},
+    VaseKeywords         = {"vase", "binhhoa"},
+    WhiteCircleKeywords  = {"circle", "ring", "pad", "marker", "spot", "deliver", "giver", "standpoint"},
+    InteractKeywords     = {"interact", "give", "deliver", "gift", "present", "handover"},
+    GachaKeywords        = {"zioles", "gacha"},
     GachaResultKeywords  = {"fake", "plush", "stuffed", "toy", "thu nhoi", "thú",
                             "kẹo", "keo", "candy", "trai fake", "trái fake"},
     DialogKeywords       = {"dialog", "dialogue", "talk", "speech", "bubble", "conversation"},
     SkipButtonKeywords   = {"next", "skip", "continue", "close", "exit", "tiep", "boqua", "ok", "confirm"},
+    DialogOptionKeywords = {"special delivery", "one present", "delivery"}, -- thoại Chimney Inspector
     SafeZoneKeywords     = {"safezone", "safe", "spawn"},
     CooldownTextKeywords = {"come back", "comeback", "cooldown", "wait", "minutes", "minute",
                             "phút", "phut", "đợi", "chờ", "cho mình", "tomorrow",
                             "ngày mai", "mai quay lại", "hẹn gặp"},
+    -- Tín hiệu HOÀN THÀNH nhiệm vụ trong nhà (chữ trên màn hình)
+    CompletionTextKeywords = {"all done here", "head back up the chimney", "back up the chimney"},
 
     -- [Khác]
     AntiAFK              = true,
-    MaxConsecutiveErrors = 10,   -- lỗi liên tiếp quá số này thì tự tắt
-    FindRetryLimit       = 6,    -- dò sự kiện thất bại quá số này thì tự tắt
-    FindRetryWait        = 20,   -- giây nghỉ giữa các lần dò lại
+    MaxConsecutiveErrors = 10,
+    FindRetryLimit       = 6,
+    FindRetryWait        = 20,
 }
 
 --========================================================================
@@ -87,14 +170,19 @@ local CONFIG = {
 --========================================================================
 local State = {
     running           = false,
-    attemptsDone      = 0,      -- số ống khói đã làm trong lượt hiện tại
-    cooldownUntil     = 0,      -- thời điểm hết cooldown (os.clock)
+    attemptsDone      = 0,
+    cooldownUntil     = 0,
     cooldownTotal     = 0,
-    currentChimneyPos = nil,    -- vị trí ống khói đang xử lý
-    currentInsidePos  = nil,    -- vị trí bên trong nhà
-    unavailable       = {},     -- ống khói không vào được -> bỏ qua
-    promptCache       = {},     -- cache toàn bộ ProximityPrompt
-    clickCache        = {},     -- cache toàn bộ ClickDetector
+    currentChimneyPos = nil,
+    currentInsidePos  = nil,
+    currentSpotPos    = nil,  -- vị trí vòng tròn trắng đang làm (chống đánh nhầm NPC thân thiện)
+    unavailable       = {},
+    promptCache       = {},
+    clickCache        = {},
+    humCache          = {},  -- model có Humanoid (NPC / BOSS trong nhà)
+    humCacheTime      = 0,
+    circleParts       = {},  -- part có tên kiểu vòng tròn
+    whiteParts        = {},  -- part màu trắng phẳng nhỏ (vòng tròn trắng trên sàn)
 }
 
 local UI       = {}
@@ -105,7 +193,7 @@ local consecutiveErrors = 0
 
 -- Hàm GUI gán thật ở phần buildGui (khai báo trước để logic gọi được)
 local setStatus, setPhase, updateInfo, setToggleUI, startAutoFarm, stopAutoFarm
--- Hàm đọc text GUI (định nghĩa ở phần 11, nhưng dialogActive phần 8 dùng trước)
+-- Hàm đọc text GUI (định nghĩa ở phần 9, nhưng được dùng sớm hơn)
 local guiTextSnapshot
 
 --========================================================================
@@ -113,6 +201,10 @@ local guiTextSnapshot
 --========================================================================
 local function now()
     return os.clock()
+end
+
+local function rand(a, b)
+    return a + math.random() * (b - a)
 end
 
 local function randInt(a, b)
@@ -186,7 +278,6 @@ local function isAlive()
     return false
 end
 
--- Đợi hồi sinh (có timeout, không treo)
 local function waitRespawn(timeout)
     if isAlive() and getRoot(false) then
         return true
@@ -233,21 +324,15 @@ local function getLevel()
     if ok and lvl and lvl >= 0 then
         return lvl
     end
-    return nil -- không đọc được -> coi như đạt (không chặn người dùng)
+    return nil
 end
 
 --========================================================================
--- 6) NOCLIP + BAY (TWEEN + WATCHDOG CHỐNG KẸT)
+-- 6) NOCLIP + BAY TỪNG CHẶNG NGẮN (FIX "BAY TÍT LÊN TRỜI")
+--    - Không dùng tween dài nữa (nguyên nhân các script khác bị bay lên trời)
+--    - Mỗi bước chỉ di chuyển tối đa FlyStepUp / FlyStepHoriz studs
+--    - Có deadline + chốt teleport ép => luôn tới nơi, không treo
 --========================================================================
-local currentTween = nil
-
-local function cancelTween()
-    if currentTween then
-        pcall(function() currentTween:Cancel() end)
-        currentTween = nil
-    end
-end
-
 local noclipConn = nil
 
 local function noclipOn()
@@ -281,99 +366,86 @@ local function noclipOff()
     end
 end
 
--- Bay đến 1 điểm: tạo tween, theo dõi từng chặng, kẹt thì tự tạo lại
 local function flyTo(targetPos, opts)
     opts = opts or {}
-    local timeout  = opts.timeout or CONFIG.FlyTimeoutNear
-    local speed    = opts.speed or CONFIG.FlySpeed
-    local targetCF = opts.cframe or CFrame.new(targetPos)
+    local timeout = opts.timeout or CONFIG.FlyTimeoutNear
     local root = getRoot(5)
     if not root then
         return false
     end
     noclipOn()
-    local deadline = now() + timeout
-    local arrived  = false
-    local guard    = 0
 
-    while State.running and now() < deadline and guard < 10 do
+    -- giới hạn biên an toàn cho tọa độ đích
+    targetPos = Vector3.new(
+        math.clamp(targetPos.X, -60000, 60000),
+        math.clamp(targetPos.Y, -50, 5000),
+        math.clamp(targetPos.Z, -60000, 60000)
+    )
+
+    local startPos = root.Position
+    local flatStart = Vector3.new(targetPos.X - startPos.X, 0, targetPos.Z - startPos.Z).Magnitude
+    local transitY
+    if flatStart > 300 then
+        transitY = targetPos.Y + CONFIG.FlyTransitAltitude -- đường xa: bay ngang cao over-an-toàn
+    else
+        transitY = math.max(startPos.Y, targetPos.Y) + 25  -- đường gần: chỉ hơi nhô lên
+    end
+
+    local deadline = now() + timeout
+    local arrived = false
+
+    while State.running and now() < deadline do
         local hum = root.Parent and root.Parent:FindFirstChildOfClass("Humanoid")
         if not hum or hum.Health <= 0 then
             break
         end
-        local dist = (targetPos - root.Position).Magnitude
-        if dist < 10 then
+        local pos = root.Position
+        local flatVec = Vector3.new(targetPos.X - pos.X, 0, targetPos.Z - pos.Z)
+        local flatDist = flatVec.Magnitude
+        local dist3 = (targetPos - pos).Magnitude
+
+        if dist3 < CONFIG.FlyArriveDist then
             arrived = true
             break
-        end
-        guard = guard + 1
-
-        local t = math.max(0.15, dist / speed)
-        local okT = pcall(function()
-            currentTween = TweenService:Create(
-                root,
-                TweenInfo.new(t, Enum.EasingStyle.Linear),
-                {CFrame = targetCF}
-            )
-            currentTween:Play()
-        end)
-
-        if not okT then
-            task.wait(0.3)
+        elseif pos.Y < transitY - 6 then
+            -- PHASE A: leo lên độ cao an toàn (từng bước 80 studs - không thể bay vô hạn)
+            local ny = math.min(pos.Y + CONFIG.FlyStepUp, transitY)
+            root.CFrame = CFrame.new(Vector3.new(pos.X, ny, pos.Z))
+            task.wait(CONFIG.FlyStepDelay)
+        elseif flatDist > CONFIG.FlyStepHoriz then
+            -- PHASE B: bay ngang từng chặng 250 studs ở độ cao an toàn
+            local dir = flatVec.Unit
+            local move = math.min(CONFIG.FlyStepHoriz, flatDist - 100)
+            if move < 10 then
+                move = 10
+            end
+            local np = Vector3.new(pos.X + dir.X * move, transitY, pos.Z + dir.Z * move)
+            root.CFrame = CFrame.new(np)
+            task.wait(CONFIG.FlyStepDelay)
         else
-            local segEnd   = math.min(deadline, now() + t + 1.5)
-            local lastPos  = root.Position
-            local lastMove = now()
-            while State.running and now() < segEnd do
-                if not root.Parent then
-                    break
-                end
-                local h2 = root.Parent:FindFirstChildOfClass("Humanoid")
-                if not h2 or h2.Health <= 0 then
-                    break
-                end
-                if (targetPos - root.Position).Magnitude < 10 then
-                    arrived = true
-                    break
-                end
-                if (root.Position - lastPos).Magnitude > 2 then
-                    lastPos  = root.Position
-                    lastMove = now()
-                elseif now() - lastMove > 2.2 then
-                    break -- kẹt -> hủy, tạo tween mới ở vòng ngoài
-                end
-                task.wait(0.05)
-            end
-            cancelTween()
-            if arrived then
-                break
+            -- PHASE C: hạ xuống mục tiêu từng bước 50 studs
+            local dir3 = (targetPos - pos)
+            if dir3.Magnitude > 0 then
+                dir3 = dir3.Unit
+                local move = math.min(50, dist3)
+                root.CFrame = CFrame.new(pos + dir3 * move)
+                task.wait(CONFIG.FlyStepDelay)
             end
         end
+    end
+
+    -- luôn chốt tới nơi: nếu hết giờ mà chưa tới thì dịch chuyển thẳng (không treo)
+    if not arrived and State.running then
+        pcall(function()
+            root.CFrame = CFrame.new(targetPos)
+        end)
         task.wait(0.12)
+        arrived = true
     end
 
     noclipOff()
+    task.wait(0.1)
     return arrived
-end
-
--- Bay nhiều chặng (lên cao -> bay ngang -> hạ xuống) để không rơi xuống biển
-local function flyPath(points, opts)
-    local okAll = true
-    for _, p in ipairs(points) do
-        if not State.running then
-            return false
-        end
-        local o = {}
-        if opts then
-            for k, v in pairs(opts) do
-                o[k] = v
-            end
-        end
-        if not flyTo(p, o) then
-            okAll = false
-        end
-    end
-    return okAll
 end
 
 local function smallTeleport(cf)
@@ -384,7 +456,7 @@ local function smallTeleport(cf)
 end
 
 --========================================================================
--- 7) QUÉT WORKSPACE (CACHE 10 GIÂY - TRÁNH QUÉT NẶNG LẶP ĐI LẶP LẠI)
+-- 7) QUÉT WORKSPACE (CACHE) + PROMPT / CLICK
 --========================================================================
 local wsCache, wsCacheTime = {}, 0
 
@@ -460,6 +532,15 @@ local function sortByDistance(list, refPos)
     return arr
 end
 
+local function findPartNear(keywords, pos, radius)
+    local cands = findModelsByKeywords(Workspace, keywords, 40)
+    local sorted = sortByDistance(cands, pos)
+    if sorted[1] and sorted[1].dist <= radius then
+        return sorted[1]
+    end
+    return nil
+end
+
 local function dedupeClose(entries, minDist)
     local kept = {}
     for _, e in ipairs(entries) do
@@ -477,19 +558,41 @@ local function dedupeClose(entries, minDist)
     return kept
 end
 
+-- Refresh toàn bộ cache: prompt, click, NPC (Humanoid), vòng tròn trắng
 local function refreshPromptCache(force)
     State.promptCache = {}
     State.clickCache  = {}
+    State.humCache    = {}
+    State.circleParts = {}
+    State.whiteParts  = {}
     for _, inst in ipairs(getWorkspaceDescendants(force)) do
         if inst:IsA("ProximityPrompt") then
             table.insert(State.promptCache, inst)
         elseif inst:IsA("ClickDetector") then
             table.insert(State.clickCache, inst)
+        elseif inst:IsA("Model") and inst:FindFirstChildOfClass("Humanoid") then
+            table.insert(State.humCache, inst)
+        elseif inst:IsA("BasePart") then
+            if matchesKeywords(inst.Name, CONFIG.WhiteCircleKeywords) then
+                table.insert(State.circleParts, inst)
+            else
+                local okCol, col = pcall(function() return inst.Color end)
+                if okCol and col.R > 0.85 and col.G > 0.85 and col.B > 0.85 then
+                    local okSz, sz = pcall(function() return inst.Size end)
+                    if okSz and sz.X < 22 and sz.Y < 4 and sz.Z < 22 then
+                        table.insert(State.whiteParts, inst)
+                        if #State.whiteParts >= 600 then
+                            -- đủ rồi, không quét thêm cho nhẹ
+                        end
+                    end
+                end
+            end
         end
     end
+    State.humCacheTime = now()
 end
 
--- Tìm ProximityPrompt gần 1 vị trí (có lọc từ khóa + cho phép fallback "prompt nào cũng bấm")
+-- Tìm ProximityPrompt gần 1 vị trí (lọc từ khóa + cho phép fallback)
 local function findPromptNear(pos, radius, keywords, allowAny)
     local bestKw, bestAny = nil, nil
     for _, pr in ipairs(State.promptCache) do
@@ -526,7 +629,31 @@ local function findPromptNear(pos, radius, keywords, allowAny)
     return nil
 end
 
--- Bấm ProximityPrompt an toàn (có executor API thì dùng, không thì dùng InputHold)
+-- Prompt tương tác KHÔNG phải "Talk" (dùng cho vòng tròn trắng / bàn / bình...)
+local function findInteractPrompt(pos, radius)
+    local best = nil
+    for _, pr in ipairs(State.promptCache) do
+        local holder = pr.Parent
+        if holder and pr.Enabled ~= false then
+            local pp = holder:IsA("BasePart") and holder or holder:FindFirstChildWhichIsA("BasePart", true)
+            local p  = pp and pp.Position or nil
+            if p then
+                local d = (p - pos).Magnitude
+                if d <= radius then
+                    local txt = pr.Name.." "..tostring(pr.ActionText).." "..tostring(pr.ObjectText)
+                    if not matchesKeywords(txt, {"talk", "speak", "chat", "noichuyen"}) then
+                        if not best or d < best.d then
+                            best = {pr = pr, d = d}
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return best and best.pr or nil
+end
+
+-- Bấm ProximityPrompt an toàn
 local function firePrompt(pr)
     if not pr then
         return false
@@ -578,7 +705,7 @@ local function fireClickNear(pos, radius)
 end
 
 --========================================================================
--- 8) DIALOG NPC - TỰ BẤM NÚT BỎ QUA (ƯU TIÊN NÚT BÊN PHẢI)
+-- 8) DIALOG NPC - BỎ QUA NHANH + CHỌN ĐÚNG PHƯƠNG ÁN (VD: Chimney Inspector)
 --========================================================================
 local function getPlayerGui()
     return LP:FindFirstChildOfClass("PlayerGui")
@@ -635,7 +762,6 @@ local function findDialogFrame()
     if not pg then
         return nil
     end
-    -- thử các path quen thuộc trước (nhanh)
     local direct = nil
     pcall(function()
         local mainGui = pg:FindFirstChild("Main")
@@ -649,7 +775,6 @@ local function findDialogFrame()
             return direct
         end
     end
-    -- quét tổng quát theo từ khóa
     local bestF, bestA = nil, 0
     for _, inst in ipairs(getPlayerGuiDescendants()) do
         if (inst:IsA("Frame") or inst:IsA("ImageLabel"))
@@ -675,14 +800,12 @@ local function pickSkipButton(f)
     if #btns == 0 then
         return nil
     end
-    -- 1) ưu tiên nút có tên gợi ý "bỏ qua / tiếp theo"
     for _, b in ipairs(btns) do
         if matchesKeywords(b.Name, CONFIG.SkipButtonKeywords)
             or (b:IsA("TextButton") and matchesKeywords(b.Text or "", CONFIG.SkipButtonKeywords)) then
             return b
         end
     end
-    -- 2) nút nằm bên phải cùng của khung thoại (như game thường đặt)
     local right, rx = nil, -math.huge
     for _, b in ipairs(btns) do
         local x = b.AbsolutePosition.X + b.AbsoluteSize.X
@@ -738,16 +861,23 @@ local function dialogActive()
     return #txt > 5
 end
 
-local function skipDialogOnce()
+-- Bấm 1 lần: ưu tiên PHƯƠNG ÁN thoại đúng nhiệm vụ -> nút skip -> nút bên phải
+local function handleDialogOnce()
     local f = findDialogFrame()
     if not f or not f.Visible then
         return false
+    end
+    -- chọn phương án có từ khóa (VD: "Special delivery! One present.")
+    for _, b in ipairs(getDialogButtons(f)) do
+        if b:IsA("TextButton") and matchesKeywords(b.Text or "", CONFIG.DialogOptionKeywords) then
+            return clickButton(b)
+        end
     end
     local b = pickSkipButton(f)
     if b then
         return clickButton(b)
     end
-    -- không tìm thấy nút -> thử bấm vào giữa khung thoại (dưới cùng)
+    -- không có nút -> bấm vào thân khung thoại
     pcall(function()
         if VirtualInputManager then
             local ap, as = f.AbsolutePosition, f.AbsoluteSize
@@ -770,13 +900,48 @@ local function skipAllDialogs(timeout)
         if not dialogActive() then
             return
         end
-        skipDialogOnce()
+        handleDialogOnce()
         task.wait(0.3)
     end
 end
 
 --========================================================================
--- 9) MELEE + CHIẾN ĐẤU
+-- 9) ĐỌC TEXT GUI + TÍN HIỆU HOÀN THÀNH ("All done here! Head back up...")
+--========================================================================
+guiTextSnapshot = function(scope)
+    local root = scope or findDialogFrame() or getPlayerGui()
+    if not root then
+        return ""
+    end
+    local parts = {}
+    for _, inst in ipairs(descendantsOf(root)) do
+        if (inst:IsA("TextLabel") or inst:IsA("TextBox"))
+            and inst.Visible and inst.Text and #inst.Text > 0 then
+            table.insert(parts, inst.Text)
+            if #parts >= 200 then
+                break
+            end
+        end
+    end
+    return (table.concat(parts, " | "):lower())
+end
+
+local function guiContains(keywords)
+    local txt = guiTextSnapshot(nil)
+    if #txt == 0 then
+        return false
+    end
+    for _, kw in ipairs(keywords) do
+        local k = kw:lower()
+        if #k > 0 and txt:find(k, 1, true) then
+            return true
+        end
+    end
+    return false
+end
+
+--========================================================================
+-- 10) MELEE + CHIẾN ĐẤU
 --========================================================================
 local function findMeleeTool()
     local c = getChar()
@@ -808,7 +973,6 @@ local function equipMelee()
     end
     local tool = findMeleeTool()
     if not tool then
-        -- fallback: tool đầu tiên không phải trái ác quỷ / súng / kiếm
         local bp = LP:FindFirstChildOfClass("Backpack")
         if bp then
             for _, t in ipairs(bp:GetChildren()) do
@@ -865,35 +1029,41 @@ local function isEnemyCandidate(m)
     return true
 end
 
+-- NPC địch gần nhất; loại trừ NPC thân thiện đứng tại điểm giao quà
+-- (chỉ đánh khi đã interact xong -> NPC bị xung đột sẽ TỰ DI CHUYỂN ra khỏi điểm đó)
 local function nearestEnemy(centerPos, radius)
     local best, bd = nil, math.huge
+    local spot = State.currentSpotPos
+
+    local function consider(m)
+        local p = posOf(m)
+        if not p then
+            return
+        end
+        local d = (p - centerPos).Magnitude
+        if d > radius or d >= bd then
+            return
+        end
+        if spot and (p - spot).Magnitude < 14 then
+            return
+        end
+        best, bd = m, d
+    end
+
     local folder = Workspace:FindFirstChild("Enemies")
     if folder then
         for _, m in ipairs(folder:GetChildren()) do
             if isEnemyCandidate(m) then
-                local p = posOf(m)
-                if p then
-                    local d = (p - centerPos).Magnitude
-                    if d <= radius and d < bd then
-                        best, bd = m, d
-                    end
-                end
+                consider(m)
             end
         end
         if best then
             return best
         end
     end
-    -- fallback: quét model cấp cao nhất của workspace
-    for _, m in ipairs(Workspace:GetChildren()) do
-        if isEnemyCandidate(m) then
-            local p = posOf(m)
-            if p then
-                local d = (p - centerPos).Magnitude
-                if d <= radius and d < bd then
-                    best, bd = m, d
-                end
-            end
+    for _, m in ipairs(State.humCache) do
+        if m.Parent and isEnemyCandidate(m) then
+            consider(m)
         end
     end
     return best
@@ -911,9 +1081,8 @@ local function fightEnemy(enemyModel, timeout)
     equipMelee()
     noclipOn()
 
-    -- giữ vị trí trên đầu NPC bằng Heartbeat (mượt, không bị văng ra)
     local hbConn = RunService.Heartbeat:Connect(function()
-        local h   = enemyModel:FindFirstChildOfClass("Humanoid")
+        local h    = enemyModel:FindFirstChildOfClass("Humanoid")
         local ehrp = enemyModel:FindFirstChild("HumanoidRootPart")
             or enemyModel.PrimaryPart
             or enemyModel:FindFirstChildWhichIsA("BasePart", true)
@@ -949,7 +1118,106 @@ local function fightEnemy(enemyModel, timeout)
 end
 
 --========================================================================
--- 10) NHIỆM VỤ ĐẠI BÁC (BẮN 3 PHÁT CỨU NPC TRONG LỌ)
+-- 11) ĐIỂM GIAO QUÀ (VÒNG TRẮNG + INTERACT) & NHẬN BIẾT ĐANG Ở TRONG NHÀ
+--========================================================================
+-- Chế độ NGHIÊM: phải có "vòng tròn/phần trắng" GHÉ Prompt interact
+local function findDeliverySpotStrict(pos, radius)
+    -- duyệt theo PROMPT (ít) để nhanh: prompt interact + có part vòng trắng cạnh nó
+    for _, pr in ipairs(State.promptCache) do
+        local holder = pr.Parent
+        if holder and pr.Enabled ~= false then
+            local pp = holder:IsA("BasePart") and holder or holder:FindFirstChildWhichIsA("BasePart", true)
+            local p  = pp and pp.Position or nil
+            if p then
+                local txt = pr.Name.." "..tostring(pr.ActionText).." "..tostring(pr.ObjectText)
+                if matchesKeywords(txt, CONFIG.InteractKeywords) then
+                    local d = (p - pos).Magnitude
+                    if d <= radius + 16 then
+                        -- tìm part vòng trắng gần prompt nhất
+                        local spotPos, cd = nil, 17
+                        for _, wp in ipairs(State.circleParts) do
+                            local wpPos = posOf(wp)
+                            if wpPos then
+                                local dd = (wpPos - p).Magnitude
+                                if dd < cd then
+                                    cd = dd
+                                    spotPos = wpPos
+                                end
+                            end
+                        end
+                        for _, wp in ipairs(State.whiteParts) do
+                            local wpPos = posOf(wp)
+                            if wpPos then
+                                local dd = (wpPos - p).Magnitude
+                                if dd < cd then
+                                    cd = dd
+                                    spotPos = wpPos
+                                end
+                            end
+                        end
+                        local usePos = spotPos or p
+                        if (usePos - pos).Magnitude <= radius then
+                            return {pos = usePos, prompt = pr}
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return nil
+end
+
+-- Chế độ tổng quát: strict trước, sau đó chấp nhận prompt interact đơn lẻ
+local function findDeliverySpot(pos, radius)
+    local spot = findDeliverySpotStrict(pos, radius)
+    if spot then
+        return spot
+    end
+    local pr = findInteractPrompt(pos, math.min(radius, 60))
+    if pr then
+        local holder = pr.Parent
+        local pp = holder and (holder:IsA("BasePart") and holder or holder:FindFirstChildWhichIsA("BasePart", true))
+        local p  = pp and pp.Position or pos
+        return {pos = p, prompt = pr}
+    end
+    return nil
+end
+
+-- Đang ở TRONG nhà ống khói? (vòng trắng + interact / chữ hoàn thành)
+local function amIInsideHouse(fromPos)
+    local p = getRootPos(false)
+    if not p then
+        return false
+    end
+    if fromPos and (p - fromPos).Magnitude > 45 then
+        return true
+    end
+    if guiContains(CONFIG.CompletionTextKeywords) then
+        return true
+    end
+    if findDeliverySpotStrict(p, 40) then
+        return true
+    end
+    return false
+end
+
+-- Đã ra khỏi nhà chưa? (dùng khi leo ngược ống khói)
+local function isOutsideNow()
+    local p = getRootPos(false)
+    if not p then
+        return false
+    end
+    if guiContains(CONFIG.CompletionTextKeywords) then
+        return false
+    end
+    if findDeliverySpotStrict(p, 35) then
+        return false
+    end
+    return true
+end
+
+--========================================================================
+-- 12) NHIỆM VỤ ĐẠI BÁC (LUXURY BOAT DEALER): BẮN DẤU X TRÊN QUẢ CẦU TUYẾT 3 PHÁT
 --========================================================================
 local function aimCannonAt(cannonModel, targetPos)
     local prim = cannonModel.PrimaryPart or cannonModel:FindFirstChildWhichIsA("BasePart", true)
@@ -962,35 +1230,42 @@ local function aimCannonAt(cannonModel, targetPos)
         if dir.Magnitude < 1 then
             return
         end
-        -- ngắm hơi chếch lên để đạn đi theo quỹ đạo xa hơn
-        local aimPos = targetPos + Vector3.new(0, dir.Magnitude * 0.15, 0)
+        local aimPos = targetPos + Vector3.new(0, dir.Magnitude * 0.12, 0)
         prim.CFrame = CFrame.lookAt(src, aimPos)
     end)
 end
 
 local function doCannonTask(roomPos)
-    setPhase("NHIỆM VỤ ĐẠI BÁC - CỨU NPC")
-    local cands = findModelsByKeywords(Workspace, CONFIG.CannonKeywords, 12)
-    local near  = sortByDistance(cands, roomPos)
-    local cannonE = near[1]
+    setPhase("ĐẠI BÁC: BẮN ĐÚNG 3 PHÁT VÀO DẤU X TRÊN QUẢ CẦU TUYẾT")
+    local cannonE = findPartNear(CONFIG.CannonKeywords, roomPos, CONFIG.RoomScanRadius)
     if not cannonE then
         setStatus("Không tìm thấy đại bác trong khu vực - bỏ qua.")
         return false
     end
 
-    flyTo(cannonE.pos + Vector3.new(0, 4, 0), {timeout = 45})
+    flyTo(cannonE.pos + Vector3.new(0, 4, 0), {timeout = 40})
     refreshPromptCache(true)
 
-    -- mục tiêu: NPC trong lọ tròn (bottle / jar / cage ...)
-    local targets = findModelsByKeywords(Workspace, CONFIG.JarTargetKeywords, 12)
-    local tsorted = sortByDistance(targets, cannonE.pos)
-    local targetPos = tsorted[1] and tsorted[1].pos or nil
+    -- mục tiêu ưu tiên: dấu X / tấm kính đánh dấu -> quả cầu tuyết -> lọ NPC
+    local targetPos = nil
+    local mark = findPartNear(CONFIG.MarkKeywords, cannonE.pos, 120)
+    if mark then
+        targetPos = mark.pos
+    end
     if not targetPos then
-        local en = nearestEnemy(cannonE.pos, CONFIG.RoomScanRadius)
-        targetPos = en and posOf(en) or nil
+        local globe = findPartNear(CONFIG.GlobeKeywords, cannonE.pos, 120)
+        if globe then
+            targetPos = globe.pos
+        end
+    end
+    if not targetPos then
+        local jar = findPartNear(CONFIG.JarTargetKeywords, cannonE.pos, 120)
+        if jar then
+            targetPos = jar.pos
+        end
     end
     if targetPos then
-        setStatus("Đã khóa mục tiêu - bắt đầu bắn "..CONFIG.CannonShots.." phát.")
+        setStatus("Đã khóa mục tiêu dấu X - bắt đầu bắn "..CONFIG.CannonShots.." phát.")
     else
         setStatus("Không rõ mục tiêu - bắn theo hướng mặc định.")
     end
@@ -1016,44 +1291,70 @@ local function doCannonTask(roomPos)
         setStatus("Bắn đại bác: phát "..i.."/"..CONFIG.CannonShots)
         task.wait(CONFIG.CannonShotGap)
     end
-    setStatus("Đại bác: đã bắn "..fired.."/"..CONFIG.CannonShots.." phát.")
+    setStatus("Đã bắn "..fired.."/"..CONFIG.CannonShots.." phát - quay lại chốt đơn với NPC.")
     return fired > 0
 end
 
 --========================================================================
--- 11) ZIOLES / GACHA - ĐỢI KẾT QUẢ RỒI BỎ QUA THOẠI
+-- 13) NÉ ĐÒN / SINH TỒN (FATHER TYRANT BIẾN THỂ 1, STONE MYGAME XIỀNG XÍCH)
 --========================================================================
-guiTextSnapshot = function(scope)
-    local root = scope or findDialogFrame() or getPlayerGui()
-    if not root then
-        return ""
-    end
-    local parts = {}
-    for _, inst in ipairs(descendantsOf(root)) do
-        if (inst:IsA("TextLabel") or inst:IsA("TextBox"))
-            and inst.Visible and inst.Text and #inst.Text > 0 then
-            table.insert(parts, inst.Text)
-            if #parts >= 120 then
-                break
-            end
+local function dodgeSurvival(maxSecs)
+    setPhase("NÉ ĐÒN - DI CHUYỂN/LƯỞNG LIÊN TỤC ĐẾN HẾT GIỜ")
+    noclipOn()
+    local deadline = now() + (maxSecs or 20)
+    local anchor = State.currentInsidePos
+    while State.running and now() < deadline do
+        if guiContains(CONFIG.CompletionTextKeywords) then
+            break
         end
+        if dialogActive() then
+            handleDialogOnce()
+        end
+        if now() - State.humCacheTime > 6 then
+            refreshPromptCache(true)
+        end
+        local en = nearestEnemy(getRootPos(1) or anchor or Vector3.new(), CONFIG.RoomEnemyRadius)
+        if en then
+            break -- có địch -> trả quyền điều khiển về vòng lặp chính để đánh
+        end
+        local root = getRoot(false)
+        local myPos = root and root.Position or nil
+        if root and myPos and anchor then
+            -- lướt quanh phòng, nhô cao 4-9 studs để né vùng đỏ trên sàn
+            local nx = anchor.X + rand(-13, 13)
+            local nz = anchor.Z + rand(-13, 13)
+            local ny = math.max(anchor.Y, myPos.Y) + rand(4, 9)
+            pcall(function()
+                root.CFrame = CFrame.new(Vector3.new(nx, ny, nz))
+            end)
+        end
+        task.wait(0.8)
     end
-    return (table.concat(parts, " | "):lower())
+    noclipOff()
 end
 
+--========================================================================
+-- 13b) ZIOLES / GACHA (nếu gặp): đợi kết quả trái fake -> bỏ qua hết thoại
+--========================================================================
 local function doGachaTask(roomPos)
-    setPhase("ZIOLES - ĐỢI GACHA XONG")
+    setPhase("ZIOLES - ĐỢI GACHA XONG RỒI BỎ QUA THOẠI")
     local deadline  = now() + CONFIG.GachaTimeout
     local gotResult = false
 
     while State.running and now() < deadline do
+        if guiContains(CONFIG.CompletionTextKeywords) then
+            gotResult = true
+            break
+        end
+        local en = nearestEnemy(getRootPos(1) or roomPos or Vector3.new(), CONFIG.RoomEnemyRadius)
+        if en then
+            break -- có địch (biến thể hung hãn) -> quay lại vòng chính để đánh
+        end
         local txt = guiTextSnapshot(findDialogFrame())
         if #txt > 0 then
             for _, kw in ipairs(CONFIG.GachaResultKeywords) do
                 local k1 = kw:lower()
-                local k2 = (kw:lower():gsub("[%s_%-%.]", ""))
-                if (#k1 > 0 and txt:find(k1, 1, true))
-                    or (#k2 > 0 and txt:find(k2, 1, true)) then
+                if #k1 > 0 and txt:find(k1, 1, true) then
                     gotResult = true
                     break
                 end
@@ -1062,21 +1363,22 @@ local function doGachaTask(roomPos)
         if gotResult then
             break
         end
-        skipDialogOnce()
+        handleDialogOnce()
         task.wait(0.4)
     end
 
     if gotResult then
         setStatus("Đã bắt được kết quả gacha (trái fake / nhân kẹo) - bỏ qua hết thoại.")
     else
-        setStatus("Không bắt được chữ kết quả gacha - bỏ qua thoại theo cách tổng quát.")
+        setStatus("Không bắt được kết quả gacha - bỏ qua thoại theo cách tổng quát.")
     end
     skipAllDialogs(25)
     return true
 end
 
 --========================================================================
--- 12) NHIỆM VỤ TRONG NHÀ ỐNG KHÓI
+-- 14) ENGINE NHIỆM VỤ TRONG NHÀ (ĐỦ 11 LOẠI NHÀ)
+--     Rơi xuống -> vòng trắng -> Interact -> task -> chờ "All done here!"
 --========================================================================
 local function doInsideTasks()
     local insidePos = getRootPos(3)
@@ -1085,11 +1387,11 @@ local function doInsideTasks()
     end
     State.currentInsidePos = insidePos
 
-    local flags     = {cannon = false, gacha = false, extra = 0}
-    local idleSince = now()
-    local deadline  = now() + CONFIG.RoomTaskTimeout
+    local flags = {interacted = false, vase = false, cannon = false, gacha = false, extra = 0}
+    local deadline = now() + CONFIG.RoomTaskTimeout
     refreshPromptCache(true)
     setPhase("LÀM NHIỆM VỤ TRONG NHÀ ỐNG KHÓI")
+    setStatus("Đi tới vòng tròn trắng -> Interact -> chờ 'All done here!'")
 
     while State.running and now() < deadline do
         waitRespawn(15)
@@ -1098,103 +1400,228 @@ local function doInsideTasks()
             break
         end
 
+        -- (1) HOÀN THÀNH? -> dừng, chuẩn bị leo ngược ống khói
+        if guiContains(CONFIG.CompletionTextKeywords) then
+            setStatus("Thấy 'All done here!' - nhiệm vụ hoàn tất, leo ngược ống khói!")
+            break
+        end
+
+        -- (2) THOẠI NPC -> chọn phương án đúng / bấm bỏ qua nhanh nhất
         if dialogActive() then
-            -- thoại NPC -> bấm nút bỏ qua liên tục
-            skipDialogOnce()
-            idleSince = now()
+            handleDialogOnce()
             task.wait(0.25)
         else
+            -- (3) ĐỊCH TRONG NHÀ -> đánh bằng Melee (chỉ khi đã interact, tránh
+            --     đánh nhầm NPC thân thiện đứng ở điểm giao quà)
             local enemy = nearestEnemy(myPos, CONFIG.RoomEnemyRadius)
-            if enemy then
+            if enemy and flags.interacted then
                 setPhase("ĐÁNH NPC BẰNG MELEE (TRONG NHÀ)")
-                fightEnemy(enemy, 150)
-                idleSince = now()
-                refreshPromptCache(true)
-            elseif not flags.cannon then
-                local cands = findModelsByKeywords(Workspace, CONFIG.CannonKeywords, 12)
-                local near  = sortByDistance(cands, myPos)
-                if near[1] and near[1].dist <= CONFIG.RoomScanRadius then
-                    doCannonTask(myPos)
+                while State.running do
+                    local en = nearestEnemy(getRootPos(1) or myPos, CONFIG.RoomEnemyRadius)
+                    if not en then
+                        break
+                    end
+                    fightEnemy(en, 120)
+                    if guiContains(CONFIG.CompletionTextKeywords) then
+                        break
+                    end
                 end
-                flags.cannon = true
-                idleSince = now()
+                refreshPromptCache(true)
+                task.wait(0.5)
+            elseif not flags.vase then
+                -- (4) RICH MAN: tương tác BÌNH HOA TRƯỚC rồi mới đặt quà
+                local vase = findPartNear(CONFIG.VaseKeywords, myPos, 60)
+                if vase then
+                    setPhase("RICH MAN: TƯƠNG TÁC BÌNH HOA TRƯỚC")
+                    flyTo(vase.pos + Vector3.new(0, 3, 0), {timeout = 25})
+                    refreshPromptCache(true)
+                    local pr = findPromptNear(vase.pos, 18, nil, true)
+                    if pr then
+                        firePrompt(pr)
+                    else
+                        fireClickNear(vase.pos, 18)
+                    end
+                    task.wait(1)
+                end
+                flags.vase = true
+            elseif not flags.interacted then
+                -- (5) VÒNG TRẮNG + INTERACT: trao quà / bắt đầu nhiệm vụ
+                setPhase("TÌM VÒNG TRẮNG TRÊN SÀN & INTERACT")
+                local spot = findDeliverySpot(myPos, 55)
+                if spot then
+                    State.currentSpotPos = spot.pos
+                    flyTo(spot.pos + Vector3.new(0, 3, 0), {timeout = 30})
+                    refreshPromptCache(true)
+                    local pr = findPromptNear(spot.pos, 20, nil, true) or spot.prompt
+                    firePrompt(pr)
+                    flags.interacted = true
+                    setStatus("Đã trao quà - chờ nhiệm vụ diễn ra (đánh / né / hoàn tất)...")
+                    task.wait(1.2)
+                    refreshPromptCache(true)
+                else
+                    -- không thấy vòng trắng: thử prompt tương tác quanh người
+                    flags.extra = flags.extra + 1
+                    if flags.extra <= CONFIG.MaxExtraPrompts then
+                        setStatus("Không thấy vòng trắng - thử prompt quanh người ("..flags.extra..")...")
+                        local pr = findInteractPrompt(myPos, 50)
+                        if pr then
+                            local holder = pr.Parent
+                            local pp = holder and (holder:IsA("BasePart") and holder or holder:FindFirstChildWhichIsA("BasePart", true))
+                            if pp then
+                                flyTo(pp.Position + Vector3.new(0, 3, 0), {timeout = 20})
+                            end
+                            firePrompt(pr)
+                            State.currentSpotPos = pp and pp.Position or myPos
+                            flags.interacted = true
+                            task.wait(1.2)
+                            refreshPromptCache(true)
+                        else
+                            task.wait(1)
+                        end
+                    else
+                        task.wait(1)
+                    end
+                end
+            elseif not flags.cannon then
+                -- (6) ĐẠI BÁC (LUXURY BOAT DEALER) -> xong thì quay lại chốt đơn
+                local cannon = findPartNear(CONFIG.CannonKeywords, myPos, CONFIG.RoomScanRadius)
+                if cannon then
+                    doCannonTask(myPos)
+                    flags.cannon = true
+                    flags.interacted = false -- cho phép interact lần nữa để "chốt đơn"
+                else
+                    flags.cannon = true
+                end
             elseif not flags.gacha then
-                local gs = findModelsByKeywords(Workspace, CONFIG.GachaKeywords, 12)
-                local gn = sortByDistance(gs, myPos)
-                if gn[1] and gn[1].dist <= CONFIG.RoomScanRadius then
+                -- (6b) ZIOLES / GACHA (nếu phòng có)
+                local gs = findPartNear(CONFIG.GachaKeywords, myPos, CONFIG.RoomScanRadius)
+                if gs then
                     doGachaTask(myPos)
                 end
                 flags.gacha = true
-                idleSince = now()
             else
-                -- nhiệm vụ đặc biệt chưa biết: thử bấm prompt quanh người
-                local pr = findPromptNear(myPos, 25, nil, false)
-                if pr and flags.extra < CONFIG.MaxExtraPrompts then
-                    flags.extra = flags.extra + 1
-                    setStatus("Thử xử lý nhiệm vụ phụ ("..flags.extra.."/"..CONFIG.MaxExtraPrompts..")...")
-                    firePrompt(pr)
-                    task.wait(1.5)
-                    idleSince = now()
-                elseif now() - idleSince > 2 then
-                    setStatus("Nhiệm vụ trong nhà hoàn tất - chuẩn bị thoát.")
-                    break
-                else
-                    task.wait(0.3)
+                -- (7) đã interact, chưa hoàn thành, không địch / thoại -> NÉ ĐÒN
+                if now() - State.humCacheTime > 5 then
+                    refreshPromptCache(true)
                 end
+                dodgeSurvival(CONFIG.DodgeMaxSec)
             end
         end
     end
 end
 
 --========================================================================
--- 13) VÀO / RA NHÀ ỐNG KHÓI
+-- 15) VÀO / RA NHÀ ỐNG KHÓI (ĐÚNG CƠ CHẾ "RƠI XUỐNG - LEO NGƯỢC")
 --========================================================================
+local function getChimneyCenterSize(inst)
+    if inst:IsA("BasePart") then
+        return inst.Position, inst.Size
+    end
+    if inst:IsA("Model") then
+        local ok, cf, sz = pcall(function()
+            local c, s = inst:GetBoundingBox()
+            return c, s
+        end)
+        if ok and cf then
+            return cf.Position, sz
+        end
+    end
+    local p = posOf(inst)
+    return p, Vector3.new(6, 9, 6)
+end
+
 local function enterChimney(entry)
-    setPhase("BAY TỚI ỐNG KHÓI GẦN NHẤT & CHUI VÀO")
-    local ch   = entry.inst
-    local pos  = entry.pos
-    State.currentChimneyPos = pos
-    local basePos = getRootPos(2) or pos
+    setPhase("CHUI XUỐNG ỐNG KHÓI NHÀ GẦN NHẤT")
+    local ch = entry.inst
+    local center, size = getChimneyCenterSize(ch)
+    if not center then
+        State.unavailable[ch] = true
+        return false
+    end
+    State.currentChimneyPos = center
+    local topPos = Vector3.new(center.X, center.Y + math.max(size.Y / 2, 2) + 2, center.Z)
 
     for attempt = 1, CONFIG.EnterRetry do
         if not State.running then
             return false
         end
-        setStatus("Lần thử "..attempt.."/"..CONFIG.EnterRetry.." - đang chui vào ống khói...")
-        noclipOn()
-        flyTo(pos + Vector3.new(0, 6, 0), {timeout = 45})
-        noclipOn() -- flyTo tự tắt noclip, bật lại để chui không kẹt
-
-        refreshPromptCache(true)
-        local prompt = findPromptNear(pos, 30, nil, false)
-        if prompt then
-            firePrompt(prompt)
-        else
-            -- không thấy prompt: tự teleport xuyên xuống ống khói
-            smallTeleport(CFrame.new(pos - Vector3.new(0, 5, 0)))
-        end
-
-        local entered = waitUntil(function()
+        setStatus("Lần "..attempt.."/"..CONFIG.EnterRetry.." - đứng NGAY ĐỈNH ống khói để rơi xuống...")
+        -- (1) đứng đúng đỉnh ống khói -> game cho rơi xuống khi chạm (cơ chế thật)
+        flyTo(topPos, {timeout = 40})
+        task.wait(1.5)
+        if waitUntil(function()
             local p = getRootPos(false)
             if not p then
                 return false
             end
-            if (p - basePos).Magnitude > 45 then
+            if p.Y < topPos.Y - 12 then
+                return true -- đã bị kéo xuống dưới đỉnh ống khói = đang rơi/vào trong
+            end
+            if (p - topPos).Magnitude > 45 then
                 return true
             end
-            if dialogActive() then
-                return true
-            end
-            return nearestEnemy(p, 55) ~= nil
-        end, CONFIG.EnterTimeout, 0.2)
+            return guiContains(CONFIG.CompletionTextKeywords)
+        end, 3.5, 0.2) then
+            setStatus("Đã rơi vào trong nhà qua ống khói!")
+            task.wait(0.8)
+            return true
+        end
 
+        -- (2) có prompt ở đỉnh ống khói thì bấm
+        refreshPromptCache(true)
+        local pr = findPromptNear(topPos, 22, nil, true)
+        if pr then
+            firePrompt(pr)
+            if waitUntil(function()
+                local p = getRootPos(false)
+                if not p then
+                    return false
+                end
+                return p.Y < topPos.Y - 12 or (p - topPos).Magnitude > 45
+            end, 7, 0.25) then
+                setStatus("Đã vào trong nhà qua ống khói!")
+                task.wait(0.8)
+                return true
+            end
+        end
+
+        -- (3) không có prompt: TỰ RƠI xuống lòng ống khói (noclip hạ vào tâm)
+        setStatus("Tự rơi xuống lòng ống khói...")
+        noclipOn()
+        local r = getRoot(false)
+        if r then
+            pcall(function() r.CFrame = CFrame.new(topPos) end)
+        end
+        task.wait(0.25)
+        local bottom = Vector3.new(center.X, center.Y - math.max(size.Y / 2, 2) - 1, center.Z)
+        local r2 = getRoot(false)
+        if r2 then
+            pcall(function() r2.CFrame = CFrame.new(bottom) end)
+        end
+        task.wait(0.8)
+        local pr2 = findPromptNear(center, 15, nil, true)
+        if pr2 then
+            firePrompt(pr2)
+        end
         noclipOff()
-        if entered then
+        if waitUntil(function()
+            local p = getRootPos(false)
+            if not p then
+                return false
+            end
+            if p.Y < topPos.Y - 12 then
+                return true
+            end
+            if (p - topPos).Magnitude > 45 then
+                return true
+            end
+            return guiContains(CONFIG.CompletionTextKeywords)
+        end, CONFIG.EnterTimeout, 0.25) then
             setStatus("Đã vào trong nhà ống khói!")
             task.wait(0.8)
             return true
         end
-        task.wait(0.6)
+        task.wait(0.5)
     end
 
     setStatus("Ống khói này không vào được - đánh dấu bỏ qua.")
@@ -1202,44 +1629,65 @@ local function enterChimney(entry)
     return false
 end
 
-local function exitHouse()
-    setPhase("THOÁT NHÀ QUA LÒ SƯỞI")
+local function exitChimney()
+    setPhase("LEO NGƯỢC ỐNG KHÓI RA NGOÀI")
     local insidePos = getRootPos(2) or State.currentInsidePos
     if not insidePos then
         return false
     end
     refreshPromptCache(true)
 
-    local pr = findPromptNear(insidePos, 130, CONFIG.ExitKeywords, false)
-        or findPromptNear(getRootPos(1) or insidePos, 130, CONFIG.ExitKeywords, false)
-        or findPromptNear(insidePos, 90, nil, true)
+    -- (1) bay tới phần ống khói / lối thoát gần nhất rồi ĐỨNG ĐÓ (trigger leo ra)
+    local exitE = findPartNear(CONFIG.ExitKeywords, insidePos, 110)
+        or findPartNear(CONFIG.ChimneyKeywords, insidePos, 110)
+    if exitE then
+        local hSize = 6
+        if exitE.inst:IsA("BasePart") then
+            hSize = math.max(exitE.inst.Size.Y / 2, 2)
+        end
+        flyTo(exitE.pos + Vector3.new(0, hSize + 1, 0), {timeout = 30})
+        task.wait(2)
+        if isOutsideNow() then
+            State.currentSpotPos = nil
+            setStatus("Đã leo ra khỏi nhà ống khói.")
+            return true
+        end
+        refreshPromptCache(true)
+        local pr = findPromptNear(exitE.pos, 20, CONFIG.ExitKeywords, false)
+        if pr then
+            firePrompt(pr)
+            task.wait(1.5)
+            if isOutsideNow() then
+                State.currentSpotPos = nil
+                return true
+            end
+        end
+    end
 
-    if pr then
-        firePrompt(pr)
-        local moved = waitUntil(function()
-            local p = getRootPos(false)
-            return p ~= nil and (p - insidePos).Magnitude > 60
-        end, 22, 0.25)
-        if moved then
-            setStatus("Đã thoát khỏi nhà ống khói.")
-            task.wait(0.5)
+    -- (2) thử prompt thoát quanh người
+    local myPos = getRootPos(2) or insidePos
+    local pr2 = findPromptNear(myPos, 40, CONFIG.ExitKeywords, false)
+    if pr2 then
+        firePrompt(pr2)
+        task.wait(1.5)
+        if isOutsideNow() then
+            State.currentSpotPos = nil
             return true
         end
     end
 
-    -- fallback: bay xuyên tường lên trời rồi ra mép ống khói
-    setStatus("Không tìm thấy lò sưởi - bay xuyên tường ra ngoài.")
+    -- (3) luôn thoát được: bay xuyên trần lên trời (leo ngược ống khói)
+    setStatus("Leo ngược ống khói bằng cách bay xuyên lên...")
     noclipOn()
-    flyTo(insidePos + Vector3.new(0, 75, 0), {timeout = 35})
-    if State.currentChimneyPos then
-        flyTo(State.currentChimneyPos + Vector3.new(0, 12, 0), {timeout = 50})
-    end
+    flyTo(insidePos + Vector3.new(0, 85, 0), {timeout = 35})
     noclipOff()
+    State.currentSpotPos = nil
+    task.wait(0.3)
     return true
 end
 
 --========================================================================
--- 14) DÒ ĐỐI TƯỢNG SỰ KIỆN (SANTA / ĐẢO / ỐNG KHÓI / SAFE ZONE)
+-- 16) DÒ ĐỐI TƯỢNG SỰ KIỆN (SANTA / ĐẢO / ỐNG KHÓI / SAFE ZONE)
 --========================================================================
 local function findSanta()
     local myPos = getRootPos(2) or Vector3.new()
@@ -1279,7 +1727,7 @@ local function findChimneyEntries()
         end
     end
     table.sort(entries, function(a, b) return a.dist < b.dist end)
-    entries = dedupeClose(entries, 15)
+    entries = dedupeClose(entries, 12)
     return entries
 end
 
@@ -1324,13 +1772,13 @@ local function findSafeZonePos()
     end
     local island = findEventIslandPos()
     if island then
-        return island + Vector3.new(0, CONFIG.FlyAltitude + 80, 0)
+        return island + Vector3.new(0, CONFIG.FlyTransitAltitude + 80, 0)
     end
     return Vector3.new(0, 200, 0)
 end
 
 --========================================================================
--- 15) GẶP SANTA - KIỂM TRA LƯỢT
+-- 17) GẶP SANTA - KIỂM TRA LƯỢT
 --========================================================================
 local function talkToSanta()
     local santa = findSanta()
@@ -1354,7 +1802,6 @@ local function talkToSanta()
     end
     task.wait(0.6)
 
-    -- đọc nội dung thoại để nhận biết cooldown
     local text = guiTextSnapshot(findDialogFrame())
     local isCooldown = false
     for _, kw in ipairs(CONFIG.CooldownTextKeywords) do
@@ -1380,7 +1827,7 @@ local function talkToSantaSafe()
 end
 
 --========================================================================
--- 16) COOLDOWN - TREO SAFE ZONE 15-25 PHÚT (NGẪU NHIÊN) + ANTI-AFK
+-- 18) COOLDOWN - TREO SAFE ZONE 15-25 PHÚT + ANTI-AFK
 --========================================================================
 local function cooldownCountdownLoop()
     while State.running and now() < State.cooldownUntil do
@@ -1432,7 +1879,7 @@ local function waitCooldown(reason)
 end
 
 --========================================================================
--- 17) KIỂM TRA ĐIỀU KIỆN + BAY TỚI ĐẢO
+-- 19) KIỂM TRA ĐIỀU KIỆN + BAY TỚI ĐẢO
 --========================================================================
 local function qualifyCheck()
     setPhase("KIỂM TRA ĐIỀU KIỆN SỰ KIỆN")
@@ -1470,23 +1917,18 @@ local function goIsland()
         return false
     end
     local myPos = getRootPos(2)
-    if myPos and (myPos - island).Magnitude < 150 then
+    if myPos and (myPos - island).Magnitude < 160 then
         setStatus("Đã đang ở đảo sự kiện.")
         return true
     end
-    setStatus("Đang bay tới đảo Giáng sinh...")
-    local base = myPos or island
-    flyPath({
-        Vector3.new(base.X, base.Y + CONFIG.FlyAltitude, base.Z),
-        Vector3.new(island.X, island.Y + CONFIG.FlyAltitude, island.Z),
-        island + Vector3.new(0, 12, 0),
-    }, {timeout = CONFIG.FlyTimeoutFar})
+    setStatus("Đang bay tới đảo Giáng sinh (bay từng chặng, chống rơi biển)...")
+    local okFly = flyTo(island + Vector3.new(0, 10, 0), {timeout = CONFIG.FlyTimeoutFar})
     task.wait(0.5)
-    return true
+    return okFly
 end
 
 --========================================================================
--- 18) CHU KỲ CHÍNH (STATE MACHINE, MỌI BƯỚC CÓ TIMEOUT)
+-- 20) CHU KỲ CHÍNH (STATE MACHINE)
 --========================================================================
 local function stepCycle()
     -- đang trong cooldown -> treo tiếp phần còn lại
@@ -1496,7 +1938,25 @@ local function stepCycle()
         return
     end
 
-    -- 1) kiểm tra điều kiện
+    refreshPromptCache(now() - State.humCacheTime > 10)
+
+    -- (0) ĐANG Ở TRONG NHÀ ỐNG KHÓI? (VD: người dùng tự chui vào rồi mới bật ON)
+    --     -> làm TIẾP nhiệm vụ trong nhà, KHÔNG dịch chuyển đi đâu hết
+    if amIInsideHouse(nil) then
+        setPhase("PHÁT HIỆN ĐANG TRONG NHÀ - TIẾP TỤC NHIỆM VỤ")
+        doInsideTasks()
+        exitChimney()
+        if State.running then
+            State.attemptsDone = State.attemptsDone + 1
+            updateInfo()
+            notify("Auto Farm Event",
+                "Hoàn thành ống khói "..State.attemptsDone.."/"..CONFIG.MaxChimneysPerCycle, 3)
+            task.wait(1)
+        end
+        return
+    end
+
+    -- (1) kiểm tra điều kiện
     if not qualifyCheck() then
         if not State.running then
             return
@@ -1511,21 +1971,22 @@ local function stepCycle()
     end
     qualifyFails = 0
 
-    -- 2) bay tới đảo sự kiện
+    -- (2) bay tới đảo sự kiện
     goIsland()
     if not State.running then
         return
     end
 
-    -- 3) gặp Santa kiểm tra lượt
+    -- (3) gặp Santa kiểm tra lượt
     local santaStatus = talkToSantaSafe()
     if santaStatus == "COOLDOWN" then
         waitCooldown("Santa báo đang trong thời gian chờ")
         return
     end
 
-    -- 4) quét ống khói khả dụng (gần nhất trước)
+    -- (4) quét ống khói khả dụng (gần nhất trước)
     refreshPromptCache(true)
+    State.currentSpotPos = nil
     local chimneys = findChimneyEntries()
     if #chimneys == 0 then
         if State.attemptsDone >= CONFIG.MaxChimneysPerCycle then
@@ -1544,7 +2005,7 @@ local function stepCycle()
     end
     zeroAvailable = 0
 
-    -- 5) lần lượt vào từng ống khói gần nhất
+    -- (5) lần lượt: rơi xuống ống khói -> nhiệm vụ -> leo ngược ra -> ống kế tiếp
     local didAny = false
     for _, entry in ipairs(chimneys) do
         if not State.running then
@@ -1556,7 +2017,7 @@ local function stepCycle()
         end
         if enterChimney(entry) then
             doInsideTasks()
-            exitHouse()
+            exitChimney()
             State.attemptsDone = State.attemptsDone + 1
             didAny = true
             updateInfo()
@@ -1571,7 +2032,7 @@ local function stepCycle()
         return
     end
 
-    -- 6) hết lượt / không vào được ống nào -> treo safe zone chờ cooldown
+    -- (6) hết lượt / không vào được ống nào -> treo safe zone chờ cooldown
     if State.attemptsDone >= CONFIG.MaxChimneysPerCycle then
         waitCooldown("Đã làm hết "..CONFIG.MaxChimneysPerCycle.." ống khói")
     elseif not didAny and #chimneys > 0 then
@@ -1580,7 +2041,7 @@ local function stepCycle()
 end
 
 --========================================================================
--- 19) VÒNG LẶP CHÍNH + BẬT/TẮT
+-- 21) VÒNG LẶP CHÍNH + BẬT/TẮT
 --========================================================================
 local function mainLoop()
     notify("Auto Farm Event", "BẬT Auto Farm sự kiện!", 4)
@@ -1627,7 +2088,6 @@ end
 
 stopAutoFarm = function(reason)
     State.running = false
-    cancelTween()
     noclipOff()
     if setToggleUI then
         setToggleUI(false)
@@ -1642,7 +2102,7 @@ stopAutoFarm = function(reason)
 end
 
 --========================================================================
--- 20) GUI (XANH DƯƠNG - VIỀN XANH DƯƠNG, NÚT BẬT/TẮT GIỮA, X = THÀNH QUẢ CẦU)
+-- 22) GUI (XANH DƯƠNG - NÚT BẬT/TẮT GIỮA, X = THÀNH QUẢ CẦU GÓC PHẢI MÀN HÌNH)
 --========================================================================
 local THEME = {
     Bg      = Color3.fromRGB(10, 22, 48),
@@ -1725,7 +2185,7 @@ local function buildGui()
     local main = make("Frame", {
         Name             = "Main",
         Size             = UDim2.fromOffset(330, 276),
-        Position         = UDim2.new(0, 18, 0, 110),
+        Position         = UDim2.new(0, 18, 0, 90),
         BackgroundColor3 = THEME.Bg,
         BorderSizePixel  = 0,
         Active           = true,
@@ -1840,7 +2300,7 @@ local function buildGui()
 
     local footLbl = make("TextLabel", {
         Name             = "Foot",
-        Text             = "RightCtrl = ẩn/hiện | Kéo tiêu đề để di chuyển | v1.0.0",
+        Text             = "RightCtrl = ẩn/hiện | Kéo tiêu đề để di chuyển | v2.0.0",
         Font             = Enum.Font.Gotham,
         TextSize         = 11,
         TextColor3       = THEME.SubText,
@@ -1850,11 +2310,12 @@ local function buildGui()
         TextXAlignment   = Enum.TextXAlignment.Left,
     }, main)
 
-    -- quả cầu tròn nhỏ (trạng thái thu gọn)
+    -- quả cầu tròn nhỏ - mặc định GÓC PHẢI TRÊN màn hình
+    -- (tránh nút di chuyển / nút nhảy ở dưới màn hình điện thoại)
     local ball = make("Frame", {
         Name             = "Ball",
         Size             = UDim2.fromOffset(54, 54),
-        Position         = UDim2.new(0, 20, 0, 430),
+        Position         = UDim2.new(1, -74, 0, 70),
         BackgroundColor3 = THEME.Bg,
         BorderSizePixel  = 0,
         Visible          = false,
@@ -1909,7 +2370,7 @@ local function buildGui()
         end
     end
 
-    -- kéo thả chung (hỗ trợ chuột + cảm ứng, phân biệt kéo / bấm)
+    -- kéo thả chung (chuột + cảm ứng, phân biệt kéo / bấm)
     local function makeDraggable(handle, target, onClick)
         local dragging = false
         local dragStart, startPos
@@ -1917,8 +2378,8 @@ local function buildGui()
         handle.InputBegan:Connect(function(input)
             if input.UserInputType == Enum.UserInputType.MouseButton1
                 or input.UserInputType == Enum.UserInputType.Touch then
-                dragging = true
-                moved    = 0
+                dragging  = true
+                moved     = 0
                 dragStart = input.Position
                 startPos  = target.Position
             end
@@ -1980,7 +2441,7 @@ local function buildGui()
         end
     end)
 
-    -- Anti-AFK (khi bị game để idle quá lâu)
+    -- Anti-AFK
     if CONFIG.AntiAFK and VirtualUser then
         LP.Idled:Connect(function()
             pcall(function()
@@ -1990,24 +2451,26 @@ local function buildGui()
         end)
     end
 
-    -- hồi sinh: dọn noclip / tween cũ
+    -- hồi sinh: dọn noclip cũ
     LP.CharacterAdded:Connect(function(c)
-        cancelTween()
         noclipOff()
         pcall(function() c:WaitForChild("HumanoidRootPart", 10) end)
     end)
 
     setToggleUI(false)
     updateInfo()
-    notify("Auto Farm Event", "Đã nạp script thành công!", 4)
+    notify("Auto Farm Event", "Đã nạp script v2.0.0 thành công!", 4)
 end
 
+--========================================================================
+-- 23) KHỞI CHẠY + XUẤT API RA getgenv
+--========================================================================
 buildGui()
 
 pcall(function()
     if getgenv then
-        getgenv().AF_XMAS_Stop  = stopAutoFarm
-        getgenv().AF_XMAS_State = State
+        getgenv().AF_XMAS_Stop   = stopAutoFarm
+        getgenv().AF_XMAS_State  = State
         getgenv().AF_XMAS_Config = CONFIG
     end
 end)
